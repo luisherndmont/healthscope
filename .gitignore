@@ -15,3 +15,7 @@ dist/
 # Base de datos local
 *.db
 *.sqlite3
+
+# Original and generated datasets
+backend/data/raw/
+backend/data/processed/
