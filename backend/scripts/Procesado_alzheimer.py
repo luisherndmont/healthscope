@@ -44,3 +44,29 @@ alzheimer_datos = (alzheimer_datos.drop(columns='Causa de muerte').reset_index(d
 
 
 alzheimer_datos.to_csv(r"backend\data\processed\datos_alzheimer.csv", sep = ';', index = False)
+
+
+import sqlite3
+
+# 1. Conectas con la base de datos (se crea el archivo .db si no existe)
+conexion = sqlite3.connect('backend/data/processed/healthscope.db')
+cursor = conexion.cursor()
+
+# 2. Lees el contenido de tu archivo schema.sql
+with open('backend/scripts/schema.sql', 'r', encoding='utf-8') as f:
+    sql_script = f.read()
+
+# 3. Ejecutas la creación de la tabla
+cursor.executescript(sql_script)
+
+# 4. Pasamos datos del dataframe a la tabla
+alzheimer_datos.to_sql(
+    'historico_defunciones_por_causa', 
+    conexion, 
+    if_exists='append', 
+    index=False
+)
+
+# 5. Guardas los cambios y cierras
+conexion.commit()
+conexion.close()
