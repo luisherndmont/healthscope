@@ -22,8 +22,13 @@ WHERE Periodo = 2024
 GROUP BY Sexo;
 
 
---Consulta 3:
-WITH mas_de_400_por_año AS (
+--Consulta 3: Necesito que identifiques en qué años y en qué grupo de edad concreto 
+--(excluyendo el total general de 'Todas las edades') se superaron las 4.000 defunciones 
+--en un mismo año sumando ambos sexos, y que para cada uno de esos casos me muestres también 
+--qué porcentaje representaron las mujeres respecto a ese total.
+--Ordénalo de mayor a menor número total de fallecimientos.
+
+WITH mas_de_4000_por_año AS (
     SELECT 
         Periodo AS Año,
         Edad AS Rango_edad,
