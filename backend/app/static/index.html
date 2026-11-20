@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HealthScope · Alzheimer en España</title>
+
+  <!-- Plotly desde CDN (versión fija para que el gráfico no cambie sin avisar) -->
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+
+  <style>
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 24px 16px;
+      color: #222;
+      background: #fff;
+    }
+    h1 { font-size: 1.5rem; margin-bottom: 16px; }
+    .controles { margin-bottom: 12px; }
+    .controles label { font-weight: 600; margin-right: 8px; }
+    .controles select { font-size: 1rem; padding: 4px 8px; }
+    #grafico { width: 100%; height: 480px; }
+
+    /* Mensaje de error: oculto por defecto, se muestra si la API falla */
+    #error {
+      display: none;
+      padding: 12px 16px;
+      margin-bottom: 12px;
+      border: 1px solid #d33;
+      border-radius: 6px;
+      background: #fdecec;
+      color: #a11;
+    }
+    #estado { color: #666; font-size: 0.9rem; min-height: 1.2em; }
+
+    footer {
+      margin-top: 24px;
+      padding-top: 12px;
+      border-top: 1px solid #ddd;
+      font-size: 0.9rem;
+      color: #555;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Defunciones por enfermedad de Alzheimer en España</h1>
+
+  <div class="controles">
+    <label for="selector-sexo">Sexo:</label>
+    <select id="selector-sexo">
+      <!-- Los valores coinciden exactamente con la columna Sexo de la base de datos -->
+      <option value="Total" selected>Total</option>
+      <option value="Hombres">Hombres</option>
+      <option value="Mujeres">Mujeres</option>
+    </select>
+  </div>
+
+  <div id="error" role="alert"></div>
+  <p id="estado"></p>
+  <div id="grafico"></div>
+
+  <footer>
+    <p><strong>Fuente:</strong> INE, tabla 7947.</p>
+    <p><strong>Nota:</strong> Son defunciones, no tasas. Entre 1998 y 1999 hay un salto que puede estar
+      relacionado con el cambio de clasificación CIE-9/CIE-10 y no está explicado.</p>
+  </footer>
+
+  <script>
+    // ------------------------------------------------------------------
+    // Referencias a los elementos de la página
+    // ------------------------------------------------------------------
+    const selectorSexo = document.getElementById("selector-sexo");
+    const cajaError = document.getElementById("error");
+    const textoEstado = document.getElementById("estado");
+    const contenedorGrafico = document.getElementById("grafico");
+
+    // Contador de peticiones: si el usuario cambia el selector rápido,
+    // solo pintamos la respuesta de la última petición y descartamos las antiguas.
+    let ultimaPeticion = 0;
+
+    // ------------------------------------------------------------------
+    // Funciones para mostrar u ocultar el mensaje de error
+    // ------------------------------------------------------------------
+    function mostrarError(mensaje) {
+      cajaError.textContent = mensaje;
+      cajaError.style.display = "block";
+    }
+
+    function ocultarError() {
+      cajaError.textContent = "";
+      cajaError.style.display = "none";
+    }
+
+    // ------------------------------------------------------------------
+    // Pide los datos a la API para el sexo indicado
+    // Devuelve el JSON {causa, sexo, edad, datos: [{anio, defunciones}]}
+    // ------------------------------------------------------------------
+    async function pedirDatos(sexo) {
+      // URLSearchParams se encarga de codificar bien el parámetro
+      const parametros = new URLSearchParams({ sexo: sexo });
+      const respuesta = await fetch("/mortalidad?" + parametros.toString());
+
+      // fetch no lanza error con códigos 4xx/5xx, así que lo comprobamos a mano
+      if (!respuesta.ok) {
+        throw new Error("La API respondió con el código " + respuesta.status);
+      }
+      return respuesta.json();
+    }
+
+    // ------------------------------------------------------------------
+    // Dibuja (o redibuja) el gráfico de línea con los datos recibidos
+    // ------------------------------------------------------------------
+    function dibujarGrafico(respuesta) {
+      // Separamos la lista de objetos en dos arrays: eje X y eje Y
+      const anios = respuesta.datos.map(fila => fila.anio);
+      const defunciones = respuesta.datos.map(fila => fila.defunciones);
+
+      const serie = {
+        x: anios,
+        y: defunciones,
+        type: "scatter",
+        mode: "lines+markers",
+        name: respuesta.sexo,
+        line: { color: "#2a6fb0", width: 2 },
+        marker: { size: 5 },
+        hovertemplate: "Año %{x}<br>%{y:,} defunciones<extra></extra>"
+      };
+
+      const diseno = {
+        title: { text: "Sexo: " + respuesta.sexo + " · Edad: " + respuesta.edad },
+        xaxis: { title: { text: "Año" } },
+        yaxis: { title: { text: "Número de defunciones" }, rangemode: "tozero" },
+        separators: ",.",            // formato español: coma decimal, punto de miles
+        margin: { t: 60, r: 20, b: 60, l: 80 }
+      };
+
+      // Plotly.react actualiza el gráfico existente sin recrearlo desde cero
+      Plotly.react(contenedorGrafico, [serie], diseno, { responsive: true, displaylogo: false });
+    }
+
+    // ------------------------------------------------------------------
+    // Flujo principal: pedir datos, gestionar errores y pintar
+    // ------------------------------------------------------------------
+    async function cargar(sexo) {
+      const idPeticion = ++ultimaPeticion;
+      ocultarError();
+      textoEstado.textContent = "Cargando datos…";
+
+      try {
+        const respuesta = await pedirDatos(sexo);
+
+        // Si mientras esperábamos se lanzó otra petición, ignoramos esta
+        if (idPeticion !== ultimaPeticion) return;
+
+        if (!Array.isArray(respuesta.datos) || respuesta.datos.length === 0) {
+          Plotly.purge(contenedorGrafico);
+          mostrarError("La API no devolvió datos para el sexo seleccionado (" + sexo + ").");
+          textoEstado.textContent = "";
+          return;
+        }
+
+        dibujarGrafico(respuesta);
+        textoEstado.textContent = respuesta.datos.length + " años cargados.";
+      } catch (error) {
+        if (idPeticion !== ultimaPeticion) return;
+        // Si Plotly no llegó a cargarse desde el CDN, no intentamos limpiar el gráfico
+        if (window.Plotly) Plotly.purge(contenedorGrafico);
+        mostrarError("No se pudieron cargar los datos: " + error.message);
+        textoEstado.textContent = "";
+        console.error(error);
+      }
+    }
+
+    // Cada vez que cambia el selector, volvemos a llamar a la API
+    selectorSexo.addEventListener("change", () => cargar(selectorSexo.value));
+
+    // Carga inicial con el valor seleccionado por defecto (Total)
+    cargar(selectorSexo.value);
+  </script>
+</body>
+</html>

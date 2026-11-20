@@ -1,6 +1,7 @@
 import sqlite3
 from pathlib import Path
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 app = FastAPI()
 
@@ -38,3 +39,8 @@ def info_mortalidad(
         "edad": edad,
         "datos": [{"anio": anio, "defunciones": total} for anio, total in filas],
     }
+
+
+
+RUTA_WEB = Path(__file__).resolve().parent / "static"
+app.mount("/", StaticFiles(directory=RUTA_WEB, html=True), name="web")
