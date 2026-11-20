@@ -1,1 +1,0 @@
-1. Interfaz provisional servida por FastAPI desde backend/app/static/; cuando se construya el frontend en React, vivirá en frontend/ y esta carpeta se retirará.
