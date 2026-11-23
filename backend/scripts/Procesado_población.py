@@ -136,7 +136,75 @@ suma_tramos = (
     .sum()
 )
 diferencia = (suma_tramos - oficial).abs()
-print(f"Mayor diferencia por fecha: {diferencia.max()} personas")
 assert diferencia.max() <= TOLERANCIA, 'Una fecha supera el margen de redondeo'
 
-print(df_final.head(25))
+
+# ------------------------------------------------------------------
+#Calculamos el denominador para las tasas, haciendo la media de enero, julio y enero del año siguiente
+# ------------------------------------------------------------------
+
+#Copia de enero con el año desplazado
+enero_siguiente = df_final[df_final['Mes_numero'] == 1].copy()
+enero_siguiente['Año'] = enero_siguiente['Año'] - 1
+enero_siguiente = enero_siguiente.rename(columns={'Total': 'Enero_siguiente'})
+enero_siguiente = enero_siguiente[['Año', 'Sexo', 'Intervalos edad', 'Enero_siguiente']]
+
+
+#Tabla con enero y julio en columnas
+meses_columnas = df_final.pivot_table(
+    index = ['Año', 'Sexo', 'Intervalos edad'],
+    columns =  'Mes_numero',
+    values = 'Total'
+).reset_index()
+
+denominadores = meses_columnas.merge(enero_siguiente, on= ['Año', 'Sexo', 'Intervalos edad'], how='left')
+denominadores = denominadores.rename(columns={1:'Enero', 7:'Julio'})
+denominadores['Media'] = denominadores[['Enero','Julio','Enero_siguiente']].mean(axis=1, skipna=False)
+
+filas_nulas = denominadores[denominadores['Media'].isna()]
+
+assert (filas_nulas['Año'] == 2025).all(),  'Hay NaN en años distintos de 2025'
+assert len(filas_nulas)==66,  'El número de NaN no es el esperado'
+
+
+# ------------------------------------------------------------------
+#Nos quedamos con las columnas que necesitamos para la tabla de SQL
+# ------------------------------------------------------------------
+
+tabla_sql_poblacion = denominadores[['Sexo', 'Intervalos edad', 'Año', 'Media']]
+tabla_sql_poblacion = tabla_sql_poblacion.rename(columns={'Intervalos edad':'Edad','Año':'Periodo'})
+tabla_sql_poblacion.insert(4, 'Territorio', 'Total Nacional')
+tabla_sql_poblacion['Edad'] = tabla_sql_poblacion['Edad'].astype(str)
+
+
+
+# ------------------------------------------------------------------
+#Conectamos con la base de datos
+# ------------------------------------------------------------------
+
+import sqlite3
+
+# 1. Conectamos con la base de datos (se crea el archivo .db si no existe)
+conexion = sqlite3.connect('backend/data/processed/healthscope.db')
+cursor = conexion.cursor()
+
+# 2. Lees el contenido de tu archivo schema.sql
+with open('backend/scripts/schema.sql', 'r', encoding='utf-8') as f:
+    sql_script = f.read()
+
+# 3. Ejecutas la creación de la tabla
+cursor.executescript(sql_script)
+
+cursor.execute('DELETE FROM poblacion') 
+
+# 4. Pasamos datos del dataframe a la tabla
+tabla_sql_poblacion.to_sql(
+    'poblacion', 
+    conexion,
+    if_exists='append', 
+    index=False
+)
+
+# 5. Guardas los cambios y cierras
+conexion.commit()
+conexion.close()
