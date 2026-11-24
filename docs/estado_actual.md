@@ -1,0 +1,3 @@
+- Aprendido: denominadores (pivot_table + merge con año desplazado + mean(skipna=False)), tabla `poblacion` y vista `tasas_edad` con tasa por 100.000, y carga de la población estándar europea 2013 desde la fuente primaria (Eurostat, Anexo F).
+- Errores a recordar: fallos silenciosos por nombres (rename que ignora claves, tilde en un nombre de tabla que hace que to_sql cree otra), DELETE de la tabla equivocada al copiar un bloque, uniones por columnas que no existen en ambas tablas, columna sin agregar en un GROUP BY de SQLite y confundir tamaño de población con estructura de edades.
+- Pendiente: tasa estandarizada (agrupar por causa, sexo y año, no por edad), nota de auditoría 56940 en el repo, decisiones nuevas en decisiones.md y commit tras `git status`.
