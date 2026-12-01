@@ -1,8 +1,8 @@
 # HealthScope — Product Brief
 
-**Versión:** 0.1  
-**Fecha:** 9 de noviembre de 2026  
-**Estado:** Definición inicial, pendiente de validación  
+**Versión:** 0.2  
+**Fecha:** 1 de diciembre de 2026 (v0.1: 9 de noviembre de 2026)  
+**Estado:** Definición en revisión; backend de mortalidad en desarrollo (ver sección 13)  
 **Tipo:** Aplicación web de exploración epidemiológica y evidencia científica
 
 ## 1. Visión del producto
@@ -84,13 +84,13 @@ La IA podrá ayudar a interpretar consultas y redactar explicaciones, pero no in
 
 ## 5. Primera experiencia de usuario
 
-**Escenario: una investigadora quiere preparar una introducción sobre la enfermedad de Parkinson.**
+**Escenario: una investigadora quiere preparar una introducción sobre la enfermedad de Alzheimer.**
 
-1. Accede a HealthScope y selecciona Parkinson.
+1. Accede a HealthScope y selecciona Alzheimer.
 2. Consulta una serie temporal oficial de mortalidad y sus definiciones.
 3. Examina cómo cambia el indicador durante el periodo disponible.
 4. Abre la sección de evidencia científica.
-5. Busca estudios sobre Parkinson, mortalidad y tendencias epidemiológicas.
+5. Busca estudios sobre Alzheimer, mortalidad y tendencias epidemiológicas.
 6. Examina las publicaciones y accede a sus referencias originales.
 7. Reúne los datos y las referencias necesarios para continuar su trabajo.
 
@@ -100,13 +100,13 @@ La IA podrá ayudar a interpretar consultas y redactar explicaciones, pero no in
 
 El MVP probará el flujo completo con un alcance deliberadamente limitado.
 
-**Enfermedad piloto propuesta:** Parkinson, utilizando la definición diagnóstica exacta de la fuente estadística seleccionada.
+**Enfermedad piloto:** Alzheimer, con la definición exacta de la fuente estadística: causa `051 Enfermedad de Alzheimer` de la lista reducida de causas de muerte del INE. *(Cambio respecto a la v0.1, que proponía Parkinson.)*
 
 **Ámbito geográfico:** España.
 
-**Indicador inicial:** tasa de mortalidad ajustada por edad, siempre que se pueda obtener una serie adecuada y comparable.
+**Indicador inicial:** tasa de mortalidad por 100.000 habitantes, mostrada como **tasa bruta** y como **tasa estandarizada por edad** (estandarización directa con la población estándar europea 2013). La serie de tasas va de 1981 a 2024; además se muestran las defunciones absolutas (1980–2024). Las series se marcan como poco fiables cuando hay menos de 20 defunciones al año.
 
-**Fuente estadística:** un conjunto oficial del Ministerio de Sanidad, INE o Eurostat, seleccionado tras comprobar su estructura, accesibilidad y metodología.
+**Fuentes estadísticas:** INE, tabla 7947 (defunciones por causa, sexo y edad) y tabla 56940 (población residente, para el denominador); Eurostat, población estándar europea 2013 (Anexo F). Las comprobaciones de cada tabla están en `docs/auditorias/`.
 
 **Fuente bibliográfica:** PubMed, mediante las E-utilities del NCBI.
 
@@ -172,7 +172,7 @@ Desarrollado principalmente con ayuda de Claude Code. Responsable de navegación
 
 Desarrollado y comprendido por el responsable del proyecto. Gestionará la obtención y transformación de datos, cálculos estadísticos, validaciones, consultas a PubMed y endpoints de la aplicación.
 
-**Almacenamiento:** SQLite inicialmente, cuando exista una necesidad concreta de persistencia.
+**Almacenamiento:** SQLite (`healthscope.db`), con tablas cargadas por scripts repetibles y las tasas calculadas en vistas SQL (ver `docs/decisiones.md`).
 
 **Inteligencia artificial:** incorporación progresiva de OpenAI u Ollama mediante un servicio independiente.
 
@@ -217,3 +217,25 @@ Tras validar el MVP se estudiará:
 7. Despliegue público y documentación orientada a usuarios y desarrolladores.
 
 **Objetivo final:** construir una herramienta científica útil y un proyecto de portfolio que demuestre competencias reales de análisis de datos, ingeniería de datos, desarrollo de APIs e ingeniería de IA.
+
+## 13. Estado de implementación (1 de diciembre de 2026)
+
+| Criterio | Estado | Pendiente |
+|---|---|---|
+| CA-01 Datos oficiales | Parcial | Completar la nota de auditoría de la 7947 y reparar la de la 56940 |
+| CA-02 Exactitud estadística | Parcial | Comprobación manual independiente de la tasa estandarizada de 2024; verificar la comparabilidad CIE-9/CIE-10 (salto de 1999) |
+| CA-03 Visualización | Parcial | Gráfica de tasas en la web (hoy solo defunciones) |
+| CA-04 Interpretación | Parcial | Textos de interpretación y límites junto a la gráfica |
+| CA-05 PubMed | No iniciado | Búsqueda con E-utilities |
+| CA-06 Integración | No iniciado | Enfermedad compartida entre módulos |
+| CA-07 Gestión de errores | Parcial | `/tasas` devuelve 422 ante valores no válidos; falta `/mortalidad` y los errores en la interfaz |
+| CA-08 Reproducibilidad | Parcial | Scripts repetibles hechos; falta confirmar la ejecución completa desde cero siguiendo el README |
+| CA-09 Validación técnica | Parcial | 3 tests de API; faltan tests unitarios de los cálculos |
+| CA-10 Usabilidad | No iniciado | Prueba con una persona externa |
+
+## 14. Historial de cambios
+
+| Versión | Fecha | Cambios |
+|---|---|---|
+| 0.1 | 2026-11-09 | Definición inicial (piloto: Parkinson; indicador: tasa ajustada por edad) |
+| 0.2 | 2026-12-01 | Piloto: Alzheimer. Indicador concretado (tasa bruta y estandarizada por 100.000, ESP 2013). Fuentes y almacenamiento actualizados. Añadidos el estado de implementación y este historial |

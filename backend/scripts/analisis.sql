@@ -3,7 +3,8 @@ SELECT
     Periodo as Año,
     SUM(Total) as Muertes_mujeres
 FROM historico_defunciones_por_causa
-WHERE Sexo = 'Mujeres' AND 
+WHERE Causa_codigo = '051' AND
+    Sexo = 'Mujeres' AND 
     (Edad = 'De 85 a 89 años' OR
      Edad = 'De 90 a 94 años' OR 
      Edad = '95 y más años') AND
@@ -17,7 +18,8 @@ SELECT
     Sexo,
     SUM(Total) AS Total_2024
 FROM historico_defunciones_por_causa
-WHERE Periodo = 2024
+WHERE Causa_codigo = '051'
+  AND Periodo = 2024
   AND Edad = 'Todas las edades'
 GROUP BY Sexo;
 
@@ -28,13 +30,14 @@ GROUP BY Sexo;
 --qué porcentaje representaron las mujeres respecto a ese total.
 --Ordénalo de mayor a menor número total de fallecimientos.
 
-WITH mas_de_4000_por_año AS (
+WITH mas_de_4000_por_anio AS (
     SELECT 
         Periodo AS Año,
         Edad AS Rango_edad,
         SUM(Total) AS Total_defunciones
     FROM historico_defunciones_por_causa
-    WHERE Edad != 'Todas las edades' AND
+    WHERE Causa_codigo = '051' AND
+        Edad != 'Todas las edades' AND
         Sexo = 'Total'
     GROUP BY Periodo, Edad
     HAVING SUM(Total) > 4000 
@@ -45,11 +48,11 @@ SELECT
     m.Total_defunciones,
     ROUND((100.0*SUM(h.Total)) / m.Total_defunciones , 2)
     AS Porcentaje_mujeres
-FROM mas_de_400_por_año AS m
+FROM mas_de_4000_por_anio AS m
 JOIN historico_defunciones_por_causa AS h
     ON h.Periodo = m.Año
     AND h.Edad = m.Rango_edad 
-WHERE h.Sexo = 'Mujeres'
+WHERE h.Causa_codigo = '051' AND h.Sexo = 'Mujeres'
 GROUP BY m.Año, m.Rango_edad, m.Total_defunciones
 ORDER BY m.Total_defunciones DESC;
 
@@ -68,7 +71,7 @@ INNER JOIN poblacion AS p ON
     h.Sexo = p.Sexo AND
     h.Edad = p.Edad AND
     h.Periodo = p.Periodo
-WHERE h.Causa_codigo = '051' AND h.Periodo='2024' AND h.Sexo = 'Total'
+WHERE h.Causa_codigo = '051' AND h.Periodo = 2024 AND h.Sexo = 'Total'
 ORDER BY h.Sexo, h.Edad, h.Periodo;
 
 
@@ -81,7 +84,7 @@ SELECT
     SUM(CASE WHEN Edad IN ('De 85 a 89 años', 'De 90 a 94 años', '95 y más años') THEN Media END) / SUM(CASE WHEN Edad = 'Todas las edades' THEN Media END)* 100.0 AS pct_poblacion_mayor
 FROM poblacion
 WHERE Sexo = 'Total'
-GROUP BY Periodo
+GROUP BY Periodo;
 
 
 --Consulta 6 (Tasa estandarizada)
@@ -97,6 +100,7 @@ GROUP BY t.Causa_codigo, t.Sexo, t.Periodo
 HAVING SUM(pe.Peso) = 100000;
 
 
+--Consulta 7 (Control: filas de tasas_edad sin tasa; se espera solo 2025)
 SELECT *
 FROM tasas_edad
-WHERE tasa_por_100000 IS NULL
+WHERE tasa_por_100000 IS NULL;

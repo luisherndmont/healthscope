@@ -18,13 +18,14 @@
       background: #fff;
     }
     h1 { font-size: 1.5rem; margin-bottom: 16px; }
+    h2 { font-size: 1.15rem; margin: 28px 0 4px; }
     .controles { margin-bottom: 12px; }
     .controles label { font-weight: 600; margin-right: 8px; }
     .controles select { font-size: 1rem; padding: 4px 8px; }
-    #grafico { width: 100%; height: 480px; }
+    .grafico { width: 100%; height: 440px; }
 
-    /* Mensaje de error: oculto por defecto, se muestra si la API falla */
-    #error {
+    /* Mensaje de error de cada gráfico: oculto por defecto, se muestra si la API falla */
+    .error {
       display: none;
       padding: 12px 16px;
       margin-bottom: 12px;
@@ -33,7 +34,8 @@
       background: #fdecec;
       color: #a11;
     }
-    #estado { color: #666; font-size: 0.9rem; min-height: 1.2em; }
+    .estado { color: #666; font-size: 0.9rem; min-height: 1.2em; margin: 0; }
+    .nota { color: #555; font-size: 0.9rem; margin: 4px 0 0; }
 
     footer {
       margin-top: 24px;
@@ -46,7 +48,7 @@
 </head>
 <body>
 
-  <h1>Defunciones por enfermedad de Alzheimer en España</h1>
+  <h1>Enfermedad de Alzheimer en España</h1>
 
   <div class="controles">
     <label for="selector-sexo">Sexo:</label>
@@ -58,69 +60,165 @@
     </select>
   </div>
 
-  <div id="error" role="alert"></div>
-  <p id="estado"></p>
-  <div id="grafico"></div>
+  <h2>Tasa de mortalidad</h2>
+  <div id="error-tasas" class="error" role="alert"></div>
+  <p id="estado-tasas" class="estado"></p>
+  <div id="grafico-tasas" class="grafico"></div>
+  <p id="nota-tasas" class="nota"></p>
+
+  <h2>Defunciones</h2>
+  <div id="error-defunciones" class="error" role="alert"></div>
+  <p id="estado-defunciones" class="estado"></p>
+  <div id="grafico-defunciones" class="grafico"></div>
 
   <footer>
-    <p><strong>Fuente:</strong> INE, tabla 7947.</p>
-    <p><strong>Nota:</strong> Son defunciones, no tasas. Entre 1998 y 1999 hay un salto que puede estar
-      relacionado con el cambio de clasificación CIE-9/CIE-10 y no está explicado.</p>
+    <p><strong>Fuentes:</strong> INE, tabla 7947 (defunciones) y tabla 56940 (población); población estándar
+      europea 2013 (Eurostat).</p>
+    <p><strong>Tasa bruta:</strong> defunciones por 100.000 habitantes; refleja también el envejecimiento de la
+      población. <strong>Tasa estandarizada:</strong> la misma tasa con una estructura de edad fija (ESP 2013),
+      pensada para comparar años y sexos. No mide el riesgo individual.</p>
+    <p><strong>Nota:</strong> en 1999 el INE cambió de la CIE-9 a la CIE-10 y entre 1998 y 1999 hay un salto
+      en la serie. No está verificado qué parte se debe al cambio de clasificación, así que no conviene leer la
+      serie como continua a través de ese año.</p>
   </footer>
 
   <script>
     // ------------------------------------------------------------------
-    // Referencias a los elementos de la página
+    // Utilidades comunes a los dos gráficos
     // ------------------------------------------------------------------
     const selectorSexo = document.getElementById("selector-sexo");
-    const cajaError = document.getElementById("error");
-    const textoEstado = document.getElementById("estado");
-    const contenedorGrafico = document.getElementById("grafico");
 
-    // Contador de peticiones: si el usuario cambia el selector rápido,
-    // solo pintamos la respuesta de la última petición y descartamos las antiguas.
-    let ultimaPeticion = 0;
+    // Formato español: coma decimal, punto de miles
+    const FORMATO = { separators: ",.", margin: { t: 40, r: 20, b: 60, l: 80 } };
+    const OPCIONES = { responsive: true, displaylogo: false };
 
-    // ------------------------------------------------------------------
-    // Funciones para mostrar u ocultar el mensaje de error
-    // ------------------------------------------------------------------
-    function mostrarError(mensaje) {
-      cajaError.textContent = mensaje;
-      cajaError.style.display = "block";
+    // Marca vertical en 1999, redactada como observación y no como explicación
+    const MARCA_1999 = {
+      shapes: [{
+        type: "line", xref: "x", yref: "paper", x0: 1999, x1: 1999, y0: 0, y1: 1,
+        line: { color: "#888", width: 1, dash: "dot" }
+      }],
+      annotations: [{
+        xref: "x", yref: "paper", x: 1999, y: 1, xanchor: "left", yanchor: "top",
+        text: "1999: cambio CIE-9 → CIE-10<br>(posible ruptura de la serie)",
+        showarrow: false, font: { size: 11, color: "#666" }
+      }]
+    };
+
+    // Cada gráfico tiene su caja de error, su texto de estado y su contador de peticiones
+    function crearPanel(sufijo) {
+      return {
+        grafico: document.getElementById("grafico-" + sufijo),
+        caja: document.getElementById("error-" + sufijo),
+        estado: document.getElementById("estado-" + sufijo),
+        ultimaPeticion: 0   // si el usuario cambia el selector rápido, solo pintamos la última
+      };
     }
 
-    function ocultarError() {
-      cajaError.textContent = "";
-      cajaError.style.display = "none";
+    function mostrarError(panel, mensaje) {
+      panel.caja.textContent = mensaje;
+      panel.caja.style.display = "block";
     }
 
-    // ------------------------------------------------------------------
-    // Pide los datos a la API para el sexo indicado
-    // Devuelve el JSON {causa, sexo, edad, datos: [{anio, defunciones}]}
-    // ------------------------------------------------------------------
-    async function pedirDatos(sexo) {
-      // URLSearchParams se encarga de codificar bien el parámetro
+    function ocultarError(panel) {
+      panel.caja.textContent = "";
+      panel.caja.style.display = "none";
+    }
+
+    // Pide datos a la API; fetch no lanza error con códigos 4xx/5xx, así que se comprueba a mano
+    async function pedir(ruta, sexo) {
       const parametros = new URLSearchParams({ sexo: sexo });
-      const respuesta = await fetch("/mortalidad?" + parametros.toString());
-
-      // fetch no lanza error con códigos 4xx/5xx, así que lo comprobamos a mano
+      const respuesta = await fetch(ruta + "?" + parametros.toString());
       if (!respuesta.ok) {
         throw new Error("La API respondió con el código " + respuesta.status);
       }
       return respuesta.json();
     }
 
-    // ------------------------------------------------------------------
-    // Dibuja (o redibuja) el gráfico de línea con los datos recibidos
-    // ------------------------------------------------------------------
-    function dibujarGrafico(respuesta) {
-      // Separamos la lista de objetos en dos arrays: eje X y eje Y
-      const anios = respuesta.datos.map(fila => fila.anio);
-      const defunciones = respuesta.datos.map(fila => fila.defunciones);
+    // Flujo común: pedir, gestionar errores y pintar. `dibujar` es específica de cada gráfico.
+    async function cargarPanel(panel, ruta, sexo, dibujar, textoVacio) {
+      const idPeticion = ++panel.ultimaPeticion;
+      ocultarError(panel);
+      panel.estado.textContent = "Cargando datos…";
 
+      try {
+        const respuesta = await pedir(ruta, sexo);
+        if (idPeticion !== panel.ultimaPeticion) return;   // llegó otra petición después
+
+        if (!Array.isArray(respuesta.datos) || respuesta.datos.length === 0) {
+          Plotly.purge(panel.grafico);
+          mostrarError(panel, textoVacio + " (" + sexo + ").");
+          panel.estado.textContent = "";
+          return;
+        }
+
+        dibujar(respuesta);
+        panel.estado.textContent = respuesta.datos.length + " años cargados.";
+      } catch (error) {
+        if (idPeticion !== panel.ultimaPeticion) return;
+        // Si Plotly no llegó a cargarse desde el CDN, no intentamos limpiar el gráfico
+        if (window.Plotly) Plotly.purge(panel.grafico);
+        mostrarError(panel, "No se pudieron cargar los datos: " + error.message);
+        panel.estado.textContent = "";
+        console.error(error);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // Gráfico 1: tasas (/tasas)
+    // ------------------------------------------------------------------
+    const panelTasas = crearPanel("tasas");
+    const notaTasas = document.getElementById("nota-tasas");
+
+    function dibujarTasas(respuesta) {
+      const datos = respuesta.datos;
+      const anios = datos.map(f => f.anio);
+      // Marcador hueco en los años con pocas defunciones (tasa poco fiable)
+      const simbolos = datos.map(f => f.pocas_defunciones ? "circle-open" : "circle");
+      const avisos = datos.map(f => f.pocas_defunciones ? "<br>⚠ pocas defunciones (" + f.defunciones + ")" : "");
+
+      function serie(nombre, clave, color) {
+        return {
+          x: anios,
+          y: datos.map(f => f[clave]),
+          customdata: avisos,
+          type: "scatter",
+          mode: "lines+markers",
+          name: nombre,
+          line: { color: color, width: 2 },
+          marker: { size: 6, symbol: simbolos, line: { color: color, width: 1.5 } },
+          hovertemplate: "Año %{x}<br>" + nombre + ": %{y:,.2f}%{customdata}<extra></extra>"
+        };
+      }
+
+      const diseno = Object.assign({}, FORMATO, MARCA_1999, {
+        xaxis: { title: { text: "Año" } },
+        yaxis: { title: { text: "Defunciones por 100.000 habitantes" }, rangemode: "tozero" },
+        legend: { orientation: "h", y: -0.2 }
+      });
+
+      Plotly.react(panelTasas.grafico, [
+        serie("Tasa bruta", "tasa_bruta", "#2a6fb0"),
+        serie("Tasa estandarizada por edad", "tasa_estandarizada", "#d9822b")
+      ], diseno, OPCIONES);
+
+      // El texto del umbral lo da la API, no está escrito a mano aquí
+      const hayAvisos = datos.some(f => f.pocas_defunciones);
+      notaTasas.textContent = hayAvisos
+        ? "Los marcadores huecos indican años con menos de " + respuesta.umbral_defunciones +
+          " defunciones: la tasa es poco fiable."
+        : "";
+    }
+
+    // ------------------------------------------------------------------
+    // Gráfico 2: defunciones (/mortalidad)
+    // ------------------------------------------------------------------
+    const panelDefunciones = crearPanel("defunciones");
+
+    function dibujarDefunciones(respuesta) {
       const serie = {
-        x: anios,
-        y: defunciones,
+        x: respuesta.datos.map(f => f.anio),
+        y: respuesta.datos.map(f => f.defunciones),
         type: "scatter",
         mode: "lines+markers",
         name: respuesta.sexo,
@@ -129,56 +227,26 @@
         hovertemplate: "Año %{x}<br>%{y:,} defunciones<extra></extra>"
       };
 
-      const diseno = {
-        title: { text: "Sexo: " + respuesta.sexo + " · Edad: " + respuesta.edad },
+      const diseno = Object.assign({}, FORMATO, MARCA_1999, {
         xaxis: { title: { text: "Año" } },
-        yaxis: { title: { text: "Número de defunciones" }, rangemode: "tozero" },
-        separators: ",.",            // formato español: coma decimal, punto de miles
-        margin: { t: 60, r: 20, b: 60, l: 80 }
-      };
+        yaxis: { title: { text: "Número de defunciones" }, rangemode: "tozero" }
+      });
 
-      // Plotly.react actualiza el gráfico existente sin recrearlo desde cero
-      Plotly.react(contenedorGrafico, [serie], diseno, { responsive: true, displaylogo: false });
+      Plotly.react(panelDefunciones.grafico, [serie], diseno, OPCIONES);
     }
 
     // ------------------------------------------------------------------
-    // Flujo principal: pedir datos, gestionar errores y pintar
+    // Carga: los dos gráficos son independientes (si uno falla, el otro se pinta)
     // ------------------------------------------------------------------
-    async function cargar(sexo) {
-      const idPeticion = ++ultimaPeticion;
-      ocultarError();
-      textoEstado.textContent = "Cargando datos…";
-
-      try {
-        const respuesta = await pedirDatos(sexo);
-
-        // Si mientras esperábamos se lanzó otra petición, ignoramos esta
-        if (idPeticion !== ultimaPeticion) return;
-
-        if (!Array.isArray(respuesta.datos) || respuesta.datos.length === 0) {
-          Plotly.purge(contenedorGrafico);
-          mostrarError("La API no devolvió datos para el sexo seleccionado (" + sexo + ").");
-          textoEstado.textContent = "";
-          return;
-        }
-
-        dibujarGrafico(respuesta);
-        textoEstado.textContent = respuesta.datos.length + " años cargados.";
-      } catch (error) {
-        if (idPeticion !== ultimaPeticion) return;
-        // Si Plotly no llegó a cargarse desde el CDN, no intentamos limpiar el gráfico
-        if (window.Plotly) Plotly.purge(contenedorGrafico);
-        mostrarError("No se pudieron cargar los datos: " + error.message);
-        textoEstado.textContent = "";
-        console.error(error);
-      }
+    function cargarTodo(sexo) {
+      cargarPanel(panelTasas, "/tasas", sexo, dibujarTasas,
+                  "La API no devolvió tasas para el sexo seleccionado");
+      cargarPanel(panelDefunciones, "/mortalidad", sexo, dibujarDefunciones,
+                  "La API no devolvió datos para el sexo seleccionado");
     }
 
-    // Cada vez que cambia el selector, volvemos a llamar a la API
-    selectorSexo.addEventListener("change", () => cargar(selectorSexo.value));
-
-    // Carga inicial con el valor seleccionado por defecto (Total)
-    cargar(selectorSexo.value);
+    selectorSexo.addEventListener("change", () => cargarTodo(selectorSexo.value));
+    cargarTodo(selectorSexo.value);
   </script>
 </body>
 </html>

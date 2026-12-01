@@ -26,7 +26,7 @@
 
 ## 5. Decisiones
 | Decisión | Motivo |
-
+|---|---|
 | Excluir `85 y más años` | Evitar contar dos veces a esas personas. |
 | Usar solo enero y julio | Son las fechas completas en toda la serie. |
 | Empezar la serie en 1981 | Antes de 1981 faltan las edades de 85 años en adelante; no se estiman datos. |

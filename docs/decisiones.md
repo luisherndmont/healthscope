@@ -1,72 +1,203 @@
 # Registro de decisiones
 
-Decisiones de método y de diseño tomadas hasta ahora, con su motivo. Si una decisión cambia, se añade una entrada nueva que la sustituye y no se borra la anterior.
+Decisiones de método y de diseño de HealthScope, con su motivo. Reglas de este registro:
+
+- Si una decisión cambia, **no se borra**: se añade una entrada nueva que la sustituye y la antigua se marca como *Sustituida*.
+- Las entradas 6–13 se redactaron el 2026-12-01 para recoger decisiones que ya estaban aplicadas en el código. La fecha indicada es la del registro, no la de la decisión.
+
+## Índice
+
+| Nº | Decisión | Estado |
+|---|---|---|
+| 1 | Interfaz provisional servida por FastAPI | Vigente |
+| 2 | Las tasas empiezan en 1981 | Vigente |
+| 3 | Denominador: enero *t* y enero *t*+1 | **Sustituida por la 6** |
+| 4 | Filtrar la causa por código | Vigente |
+| 5 | Población estándar: ESP 2013 | Vigente |
+| 6 | Denominador: media de enero *t*, julio *t* y enero *t*+1 | Vigente |
+| 7 | Qué filas de la tabla 56940 se usan | Vigente |
+| 8 | Tasas por 100.000 habitantes | Vigente |
+| 9 | Estandarización directa por edad | Vigente |
+| 10 | Tasas calculadas en vistas SQL | Vigente |
+| 11 | Cargas repetibles | Vigente |
+| 12 | Validación de parámetros con `Literal` | Vigente |
+| 13 | Umbral de aviso por pocas defunciones: 20 | Vigente |
+| 14 | Se cargan las 105 causas individuales, con su capítulo | Vigente |
+
+---
 
 ## 1. Interfaz provisional servida por FastAPI
 
-**Decisión:** mientras no exista el frontend en React, la interfaz es un HTML estático en `backend/app/static/`, servido por FastAPI en `/`.
+**Decisión.** Mientras no exista el frontend en React, la interfaz es un HTML estático en `backend/app/static/`, servido por FastAPI en `/`.
 
-**Motivo:** permite enseñar la serie de punta a punta sin montar todavía el frontend.
+**Motivo.** Permite enseñar la serie de punta a punta sin montar todavía el frontend.
 
-**Consecuencia:** cuando se construya el frontend en React vivirá en `frontend/` y la carpeta `backend/app/static/` se retirará.
+**Consecuencia.** Cuando se construya el frontend vivirá en `frontend/` y `backend/app/static/` se retirará.
 
-## 2. Las tasas por edad empiezan en 1981
+## 2. Las tasas empiezan en 1981
 
-**Decisión:** las tasas específicas por edad se calculan solo desde 1981. Las defunciones (tabla 7947) empiezan en 1980, pero ese año queda sin tasa.
+**Decisión.** Las tasas específicas por edad se calculan solo desde 1981. Las defunciones (tabla 7947) empiezan en 1980, pero ese año queda sin tasa.
 
-**Motivo:** en la tabla 56940 (población residente), la población nacional por edad simple tiene huecos antes de 1981 (48 valores vacíos en cada 1 de enero y 1 de julio de 1971 a 1980). Desde el 1 de enero de 1981 está completa. Con la regla del denominador (decisión 3), la tasa de 1980 necesitaría la población del 1 de enero de 1980, que está incompleta.
+**Motivo.** En la tabla 56940 (población residente), la población nacional por edad simple tiene huecos antes de 1981: 48 valores vacíos en cada 1 de enero y 1 de julio de 1971 a 1980. Desde el 1 de enero de 1981 está completa. La tasa de 1980 necesitaría la población del 1 de enero de 1980, que está incompleta.
 
-**Consecuencia:** cuando haya tasas por edad, la serie irá de 1981 a 2024. La serie de defunciones absolutas sigue empezando en 1980.
+**Consecuencia.** Las series de tasas van de 1981 a 2024. La serie de defunciones absolutas sigue empezando en 1980.
 
-## 3. Regla del denominador
+## 3. Denominador: enero *t* y enero *t*+1
 
-**Decisión:** el denominador de la tasa del año *t* es la **media de la población a 1 de enero de *t* y a 1 de enero de *t*+1**, del mismo sexo y grupo de edad (tabla 56940).
+**Estado: sustituida por la decisión 6.**
 
-**Motivo:** las defunciones se acumulan durante todo el año, así que el denominador tiene que aproximar la población media expuesta durante ese año, no la de un único día. El catálogo de fuentes ya advertía que no se debe tomar cualquier fecha disponible como exposición anual.
+**Decisión original.** El denominador de la tasa del año *t* es la media de la población a 1 de enero de *t* y a 1 de enero de *t*+1, del mismo sexo y grupo de edad.
 
-**Consecuencias:**
+**Por qué se sustituye.** Al implementarlo se decidió usar también el 1 de julio, que aproxima mejor la población expuesta a mitad de año. Ver decisión 6.
 
-- Para el último año de la serie (*t* = 2024) hace falta la población a 1 de enero de 2025, que ya está publicada.
-- La 56940 viene por edad simple, así que hay que agregarla a los grupos quinquenales de la 7947 (incluido el grupo abierto `95 y más años`) antes de dividir.
+**Lo que se mantiene.** El motivo general: las defunciones se acumulan durante todo el año, así que el denominador debe aproximar la población media expuesta durante ese año, no la de un único día.
 
-## 4. Filtrar la causa por código y comprobar el nombre
+## 4. Filtrar la causa por código
 
-**Decisión:** la causa se identifica por su **código** de la lista reducida del INE (por ejemplo `051`), no por el texto. Después de filtrar se comprueba que el nombre corresponde a la causa esperada (que contiene «Alzheimer») y que el filtro devuelve una sola causa.
+**Decisión.** La causa se identifica por su **código** de la lista reducida del INE (por ejemplo `051`), no por el texto. Tras filtrar se comprueba que el nombre contiene «Alzheimer» y que el filtro devuelve una sola causa.
 
-**Motivo:** el texto de la causa no es estable entre tablas. En la 7947 aparece `051  Enfermedad de Alzheimer`, con dos espacios, y en la 80185 aparece con espacios distintos. El código es más robusto. La comprobación del nombre detecta el caso contrario: un código que no corresponde a lo que creemos.
+**Motivo.** El texto de la causa no es estable entre tablas: en la 7947 aparece `051  Enfermedad de Alzheimer`, con dos espacios, y en la 80185 con espacios distintos. El código es más robusto. La comprobación del nombre detecta el caso contrario: un código que no corresponde a lo que creemos.
 
-**Consecuencia:** en SQLite la causa se guarda separada en `Causa_codigo` y `Causa_nombre`, y la API filtra por `Causa_codigo`.
+**Consecuencia.** En SQLite la causa se guarda separada en `Causa_codigo` y `Causa_nombre`; la API y las consultas filtran por `Causa_codigo`. `Procesado_causas.py` separa código y nombre y trabaja con los códigos; ya no filtra solo `051` (decisión 14). La comprobación de que el código `051` sigue siendo Alzheimer ya no está en el script: queda pendiente como test.
 
+## 5. Población estándar: ESP 2013
 
-## 5. Referencia para la tabla de pesos por intervalo de edad en la población:
- Eurostat Methodologies and Working Papers. Revision of the European Standard Population: Report of Eurostat's Taskforce, 2013.
-https://ec.europa.eu/eurostat/documents/3859598/5926869/KS-RA-13-028-EN.PDF/e713fa79-1add-44e8-b23d-5e8fa09b3f8f
-Usamos como referencia el anexo F:
-Annex F Proposed EU-27 + EFTA standard population Age Group (years) Standard Population 0,0  1 000 1-4 4 000 5-9 5 500 10-14 5 500 15-19 5 500 20-24 6 000 25-29 6 000 30-34 6 500 35-39 7 000 40-44 7 000 45-49 7 000 50-54 7 000 55-59 6 500 60-64 6 000 65-69 5 500 70-74 5 000 75-79 4 000 80-84 2 500 85-89 1 500 90-94  800 95+  200 Total 100 
+**Decisión.** Para estandarizar por edad se usa la Población Estándar Europea 2013 (ESP 2013) en sus 21 grupos de edad, que coinciden con los tramos de la tabla 7947 sin agrupar ni dividir ninguno.
 
+**Fuente.** Eurostat, *Revision of the European Standard Population: Report of Eurostat's Taskforce*, 2013, Anexo F (población estándar EU-27 + EFTA propuesta). [Documento](https://ec.europa.eu/eurostat/documents/3859598/5926869/KS-RA-13-028-EN.PDF/e713fa79-1add-44e8-b23d-5e8fa09b3f8f).
 
-## 2026-11-24 — Umbral de aviso por pocas defunciones: 20
+| Grupo de edad | Peso | Grupo de edad | Peso |
+|---|---|---|---|
+| Menos de 1 año | 1.000 | 50 a 54 | 7.000 |
+| 1 a 4 | 4.000 | 55 a 59 | 6.500 |
+| 5 a 9 | 5.500 | 60 a 64 | 6.000 |
+| 10 a 14 | 5.500 | 65 a 69 | 5.500 |
+| 15 a 19 | 5.500 | 70 a 74 | 5.000 |
+| 20 a 24 | 6.000 | 75 a 79 | 4.000 |
+| 25 a 29 | 6.000 | 80 a 84 | 2.500 |
+| 30 a 34 | 6.500 | 85 a 89 | 1.500 |
+| 35 a 39 | 7.000 | 90 a 94 | 800 |
+| 40 a 44 | 7.000 | 95 y más | 200 |
+| 45 a 49 | 7.000 | **Total** | **100.000** |
 
-**Decisión.** Las series de tasas (bruta y estandarizada) se marcan como poco fiables
-cuando el número de defunciones de ese año, causa y sexo es **menor de 20**.
-Las filas no se eliminan: se devuelven con un indicador (`pocas_defunciones`) y la web avisa.
+**Alternativa descartada.** Versiones condensadas de la ESP 2013 (por ejemplo la de 19 grupos de algunos paquetes de R): obligarían a agrupar tramos de la 7947 y no son la fuente primaria.
 
-**Motivo.** Con n defunciones, el error relativo típico de una tasa es aproximadamente
-1/√n (distribución de Poisson). Con n = 20 es cercano al 22 %. Además, 20 defunciones
-es un umbral que usan algunos organismos de estadística sanitaria como criterio de
-poca fiabilidad [verificar la fuente exacta antes de citarla].
+**Consecuencia.** Los pesos se versionan en `backend/data/reference/esp2013.csv` (`Edad;Peso`) y se cargan con `Carga_tabla_referencia.py`, que comprueba 21 filas y suma 100.000.
 
-**Alcance.** Se aplica a las defunciones totales de cada año y sexo, no a las de cada
-tramo de edad. Las tasas por tramo, con cifras más pequeñas, necesitarán su propio
-criterio si se muestran.
+## 6. Denominador: media de enero *t*, julio *t* y enero *t*+1
+
+**Sustituye a la decisión 3.**
+
+**Decisión.** El denominador de la tasa del año *t* es la media de la población a 1 de enero de *t*, 1 de julio de *t* y 1 de enero de *t*+1, del mismo sexo y tramo de edad (tabla 56940). Se calcula en `Procesado_población.py` y se guarda en `poblacion.Media`.
+
+**Motivo.** Con tres puntos del año se aproxima mejor la población media expuesta que con dos fechas. Las defunciones de *t* ocurren entre el 1 de enero de *t* y el 1 de enero de *t*+1.
+
+**Consecuencias.**
+
+- Para 2025 no existe el 1 de enero de 2026, así que su media queda vacía (NaN; 66 filas) y no hay tasas de 2025. El script comprueba que los NaN son solo de 2025 y que son exactamente 66.
+- La 56940 viene por edad simple y se agrega a los tramos de la 7947, incluido `95 y más años`, antes de promediar.
+
+## 7. Qué filas de la tabla 56940 se usan
+
+**Decisión.** Solo se usan las fechas de 1 de enero y 1 de julio, el ámbito `Total Nacional` y los años desde 1981. Se excluye la fila agregada `85 y más años` de la edad simple.
+
+**Motivo.**
+
+- Enero y julio son las fechas completas en toda la serie.
+- El agregado `85 y más años` se solapa con las edades simples de 85 en adelante; usarlo junto con ellas contaría dos veces a esas personas.
+- Los años desde 1981 siguen la decisión 2.
+
+**Comprobaciones en el script.** Sin valores nulos; la suma de edades simples coincide con `Todas las edades` con una diferencia menor de 35 personas; Hombres + Mujeres coincide con Total con una diferencia menor de 2; por fecha, la suma de tramos difiere del total oficial en 51 personas como máximo (margen por redondeo de la fuente: 0,5 × 101 cifras individuales + 0,5 del total). Detalle en [auditorías](auditorias/56940_poblacion.md).
+
+## 8. Tasas por 100.000 habitantes
+
+**Decisión.** Las tasas se expresan como defunciones por 100.000 habitantes. `tasa = defunciones / población × 100.000`.
+
+**Motivo.** Es la convención en epidemiología y evita cifras con muchos decimales.
+
+**Consecuencia.** La API devuelve `unidad: "defunciones por 100.000 habitantes"` junto a las series.
+
+## 9. Estandarización directa por edad
+
+**Decisión.** La tasa estandarizada de cada causa, sexo y año es la media de las tasas por tramo de edad ponderada con los pesos ESP 2013:
+
+`tasa_estandarizada = Σ (peso × tasa_edad) / Σ peso`
+
+**Reglas.**
+
+- Se agrupa por causa, sexo y año, **no por edad**: la estandarización colapsa los tramos en un solo número.
+- Los pesos de los 21 tramos deben sumar 100.000. Si falta un tramo, la fila se descarta (`HAVING SUM(Peso) = 100000`) en vez de devolver una cifra sesgada.
+- Si hay que unir tramos, se suman numeradores y denominadores antes de dividir; no se promedian tasas.
+
+**Motivo.** La tasa bruta mezcla el riesgo con la estructura de edad de la población (España envejece). La estandarizada permite comparar años y sexos con la misma estructura. La diferencia entre ambas viene de la estructura de edad, no del tamaño de la población.
+
+**Comprobación.** 2024, Total: tasa bruta 26,72 y estandarizada 21,84 por 100.000 con 13.055 defunciones (test `test_tasas.py`).
+
+## 10. Tasas calculadas en vistas SQL
+
+**Decisión.** Las tasas se calculan en dos vistas definidas en `backend/scripts/schema.sql`: `tasas_edad` (tasa por tramo) y `tasas_estandarizadas`.
+
+**Motivo.** Una vista guarda la consulta, no los datos: siempre es coherente con las tablas de origen y no hay tablas derivadas que se queden desactualizadas.
+
+**Consecuencia.** `SQLite` no actualiza una vista con `CREATE VIEW IF NOT EXISTS`, así que `schema.sql` empieza cada vista con `DROP VIEW IF EXISTS <nombre>;`.
+
+## 11. Cargas repetibles
+
+**Decisión.** Cada script de carga vacía **solo su propia tabla** (`DELETE FROM <tabla>`) y la vuelve a llenar con `append`, todo en una transacción (`backend/scripts/bd.py`).
+
+**Motivo.** Poder ejecutar un script varias veces con el mismo resultado, sin duplicados ni errores de `UNIQUE`, y sin borrar el fichero `.db`.
 
 **Alternativas descartadas.**
-- Ocultar las tasas por debajo del umbral: se pierde información y la decisión de usarla
-  corresponde a quien lee.
-- Reutilizar la tolerancia de 51 personas de la auditoría de población: es un margen
-  por redondeo de otra tabla, no tiene relación con la fiabilidad de una tasa.
 
-**Nota de honestidad.** El umbral se fijó después de ver la serie nacional (`Total`),
-cuyo mínimo es 21 defunciones, por lo que en esa serie ningún año queda marcado.
-Se justifica por el error relativo, no por los años que marca. Se revisará su efecto
-en las series por sexo.
+- `if_exists='replace'`: elimina la tabla y con ella las restricciones `UNIQUE` de `schema.sql`.
+- Borrar el `.db` entero: obligaría a volver a ejecutar todos los scripts por cambiar uno.
+
+## 12. Validación de parámetros con `Literal`
+
+**Decisión.** En `/tasas`, los parámetros `causa` y `sexo` se declaran con `Literal`, de modo que un valor no permitido devuelve un error 422 en vez de una respuesta vacía.
+
+**Motivo.** Un valor erróneo debe notificarse, no confundirse con «no hay datos».
+
+**Pendiente.** `/mortalidad` sigue aceptando texto libre y devuelve `datos: []` si la combinación no existe.
+
+## 13. Umbral de aviso por pocas defunciones: 20
+
+*Registrada el 2026-11-24.*
+
+**Decisión.** Las series de tasas (bruta y estandarizada) se marcan como poco fiables cuando el número de defunciones de ese año, causa y sexo es **menor de 20**. Las filas no se eliminan: la API las devuelve con un indicador (`pocas_defunciones`) y la web avisará.
+
+**Motivo.** Con *n* defunciones, el error relativo típico de una tasa es aproximadamente 1/√*n* (distribución de Poisson). Con *n* = 20 es cercano al 22 %. Además, 20 defunciones es un umbral que usan algunos organismos de estadística sanitaria como criterio de poca fiabilidad [verificar la fuente exacta antes de citarla].
+
+**Alcance.** Se aplica a las defunciones totales de cada año y sexo, no a las de cada tramo de edad. Las tasas por tramo, con cifras más pequeñas, necesitarán su propio criterio si se muestran.
+
+**Alternativas descartadas.**
+
+- Ocultar las tasas por debajo del umbral: se pierde información y la decisión de usarla corresponde a quien lee.
+- Reutilizar la tolerancia de 51 personas de la auditoría de población: es un margen por redondeo de otra tabla, no tiene relación con la fiabilidad de una tasa.
+
+**Nota de honestidad.** El umbral se fijó después de ver la serie nacional (`Total`), cuyo mínimo es 21 defunciones, por lo que en esa serie ningún año queda marcado. Se justifica por el error relativo, no por los años que marca. Se revisará su efecto en las series por sexo.
+
+## 14. Se cargan las 105 causas individuales, con su capítulo
+
+*Registrada el 2026-12-01.*
+
+**Decisión.** La tabla `historico_defunciones_por_causa` guarda las 105 causas individuales de la lista reducida de la 7947 (`001`–`102` más `00A`, `00B` y `00C`, COVID). Se descartan el total general (`001-102`) y los 14 totales de capítulo con guion. Cada causa lleva su capítulo en `Grupo_codigo` y `Grupo_nombre`.
+
+**Motivo.** La lista mezcla causas y totales que las contienen (la `051`, su capítulo `050-052` y el total `001-102`). Cargarlo todo y sumar contaría varias veces las mismas defunciones. Con solo las causas individuales, la suma de causas es el total sin solapamientos.
+
+**Consecuencias.**
+
+- El capítulo se asigna por el orden de las filas del CSV (cada causa hereda el último encabezado anterior). Vale para el fichero descargado; ante una actualización hay que revisarlo.
+- Tres capítulos tienen una sola causa (`073`, `081`, `082`): su fila es a la vez causa y encabezado, y se conserva como causa.
+- Los códigos `00A`–`00C` no tienen un rango numérico que los ligue a un capítulo; su capítulo es el que les corresponde por posición y no está verificado.
+- Se pierden los totales de capítulo como filas, pero se pueden recalcular agrupando por `Grupo_codigo`.
+- La base antigua no se actualiza con `CREATE TABLE IF NOT EXISTS`: hay que borrarla o eliminar la tabla antes de cargar.
+
+**Pendiente.** Comprobar que la suma de las 105 causas coincide con el total `001-102` y que la suma de cada capítulo coincide con su fila.
+
+---
+
+## Preguntas abiertas
+
+- **Salto de 1999.** En 1999 el INE pasó de la CIE-9 a la CIE-10. Las defunciones por Alzheimer suben de 3.264 a 5.086 y la tasa estandarizada total pasa de 11,03 (1998) a 17,03 (1999). Además hay saltos en 1997–1998 en algunas series. No está verificado qué parte se debe al cambio de clasificación y qué parte a un cambio real. Hasta comprobarlo en la metodología del INE, la serie no debe leerse como continua a través de 1999.
+- **2025.** No tiene tasa (ver decisión 6). Cuando exista la población a 1 de enero de 2026, se podrá calcular.

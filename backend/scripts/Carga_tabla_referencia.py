@@ -1,38 +1,27 @@
+"""Carga la población estándar europea 2013 (ESP 2013) en la tabla `poblacion_estandar`.
+
+Fuente: Eurostat, Revision of the European Standard Population (2013), Anexo F.
+Ver docs/decisiones.md (decisión 5).
+"""
+
 import pandas as pd
-import sqlite3
 
-df = pd.read_csv(r'backend\data\reference\esp2013.csv', sep = ';', encoding= 'utf-8')
+from bd import RAIZ, recargar_tabla
 
-assert len(df)==21, 'Faltan datos por cargar'
-assert df['Peso'].sum() == 100000, 'La suma de los pesos no cuadra'
+RUTA_ESP = RAIZ / "backend" / "data" / "reference" / "esp2013.csv"
 
 
-# ------------------------------------------------------------------
-#Conectamos con la base de datos
-# ------------------------------------------------------------------
+def leer_esp2013():
+    df = pd.read_csv(RUTA_ESP, sep=";", encoding="utf-8")
 
-# 1. Conectamos con la base de datos (se crea el archivo .db si no existe)
-conexion = sqlite3.connect('backend/data/processed/healthscope.db')
-cursor = conexion.cursor()
+    assert len(df) == 21, "Faltan grupos de edad por cargar"
+    assert df["Peso"].sum() == 100000, "La suma de los pesos no cuadra"
+    return df
 
-# 2. Lees el contenido de tu archivo schema.sql
-with open('backend/scripts/schema.sql', 'r', encoding='utf-8') as f:
-    sql_script = f.read()
 
-# 3. Ejecutas la creación de la tabla
-cursor.executescript(sql_script)
+def main():
+    recargar_tabla(leer_esp2013(), "poblacion_estandar")
 
-cursor.execute('DELETE FROM poblacion_estandar') 
 
-# 4. Pasamos datos del dataframe a la tabla
-df.to_sql(
-    'poblacion_estandar', 
-    conexion,
-    if_exists='append', 
-    index=False
-)
-
-# 5. Guardas los cambios y cierras
-conexion.commit()
-conexion.close()
-
+if __name__ == "__main__":
+    main()

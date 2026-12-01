@@ -1,72 +1,59 @@
+"""Procesa la tabla 7947 del INE (defunciones por causa, sexo y edad) para Alzheimer
+y la carga en `historico_defunciones_por_causa`.
+
+Entrada:  backend/data/raw/mortality/historical/7947_...csv
+Salida:   backend/data/processed/datos_alzheimer.csv y tabla SQLite
+Repetible: puede ejecutarse varias veces; cada vez deja la tabla con los mismos datos.
+"""
+
 import pandas as pd
 
-df = pd.read_csv(r"backend\data\raw\mortality\historical\7947_Historico_Defunciones_causa_sexo_edad_año.csv",
-    sep = ';',
-    encoding = 'utf-8-sig',
-    dtype = str
-    )
+from bd import RAIZ, recargar_tabla
 
-#Limpiamos y homogeneizamos los valores por si tienes puntos o comas para los miles...
-df['Total'] = df['Total'].astype(str).str.replace(',','').str.replace('.','')
+RUTA_ENTRADA = (RAIZ / "backend" / "data" / "raw" / "mortality" / "historical"
+                / "7947_Historico_Defunciones_causa_sexo_edad_año.csv")
+RUTA_CSV_SALIDA = RAIZ / "backend" / "data" / "processed" / "datos_alzheimer.csv"
 
-#Pasamos de string a número forzando a que si tienen un error lo pongamos como NaN
-df['Total'] = pd.to_numeric(df['Total'], errors = 'coerce')
-df['Periodo'] = df['Periodo'].astype(int)
+CODIGO_CAUSA = "051"
 
 
-#Comprobaciones con la función assert
-comprobacion_filas = df.shape
-assert comprobacion_filas[0] == 356400, 'El documento no está completo'
+def leer_y_limpiar():
+    df = pd.read_csv(RUTA_ENTRADA, sep=";", encoding="utf-8-sig", dtype=str)
 
-comprobacion_total = df['Total'].isnull().sum()
-assert comprobacion_total == 0, 'Hay valores vacíos en el número de defunciones'
+    # Quitamos separadores de miles y pasamos a número; lo que no se pueda, NaN
+    df["Total"] = df["Total"].str.replace(",", "", regex=False).str.replace(".", "", regex=False)
+    df["Total"] = pd.to_numeric(df["Total"], errors="coerce")
+    df["Periodo"] = df["Periodo"].astype(int)
 
+    assert df.shape[0] == 356400, "El documento no está completo"
+    assert df["Total"].isnull().sum() == 0, "Hay valores vacíos en el número de defunciones"
+    return df
 
-#Filtramos para alzheimer
-alzheimer_datos = df[
-    (df['Causa de muerte'] == '051  Enfermedad de Alzheimer')
-].copy()
+def filtrar_alzheimer(df):
+    # Separamos código y nombre y filtramos por CÓDIGO (decisión 4 de docs/decisiones.md),
+    # no por el texto, que cambia de espaciado entre tablas.
+    df = df.copy()
+    df[["Causa_codigo", "Causa_nombre"]] = df["Causa de muerte"].str.split(n=1, expand=True)
 
-causas_unicas = alzheimer_datos['Causa de muerte'].unique()
-assert len(causas_unicas) == 1, "Hay más de una causa igual"
-assert 'Alzheimer' in causas_unicas[0], f"No contiene 'Alzheimer'"
+    alzheimer = df[df["Causa_codigo"] == CODIGO_CAUSA].drop(columns="Causa de muerte")
+    alzheimer = alzheimer.reset_index(drop=True)
 
-comprobacion_filas_filtradas = alzheimer_datos.shape
-assert comprobacion_filas_filtradas[0] == 2970, 'El documento no se ha filtrado correctamente'
-
-num_columnas_periodo = alzheimer_datos['Periodo'].nunique()
-assert num_columnas_periodo == 45, 'Faltan fechas del periodo'
-
-
-alzheimer_datos[['Causa_codigo', 'Causa_nombre']] = (alzheimer_datos['Causa de muerte'].str.split(n=1, expand=True))
-
-alzheimer_datos = (alzheimer_datos.drop(columns='Causa de muerte').reset_index(drop=True))
-
-
-alzheimer_datos.to_csv(r"backend\data\processed\datos_alzheimer.csv", sep = ';', index = False)
+    nombres = alzheimer["Causa_nombre"].unique()
+    assert len(nombres) == 1, "El código devuelve más de una causa"
+    assert "Alzheimer" in nombres[0], "El código no corresponde a Alzheimer"
+    assert alzheimer.shape[0] == 2970, "El documento no se ha filtrado correctamente"
+    assert alzheimer["Periodo"].nunique() == 45, "Faltan fechas del periodo"
+    return alzheimer
 
 
-import sqlite3
+def main():
+    alzheimer = filtrar_alzheimer(leer_y_limpiar())
 
-# 1. Conectas con la base de datos (se crea el archivo .db si no existe)
-conexion = sqlite3.connect('backend/data/processed/healthscope.db')
-cursor = conexion.cursor()
+    RUTA_CSV_SALIDA.parent.mkdir(parents=True, exist_ok=True)
+    alzheimer.to_csv(RUTA_CSV_SALIDA, sep=";", index=False)
 
-# 2. Lees el contenido de tu archivo schema.sql
-with open('backend/scripts/schema.sql', 'r', encoding='utf-8') as f:
-    sql_script = f.read()
+    recargar_tabla(alzheimer, "historico_defunciones_por_causa")
 
-# 3. Ejecutas la creación de la tabla
-cursor.executescript(sql_script)
 
-# 4. Pasamos datos del dataframe a la tabla
-alzheimer_datos.to_sql(
-    'historico_defunciones_por_causa', 
-    conexion, 
-    if_exists='append', 
-    index=False
-)
-
-# 5. Guardas los cambios y cierras
-conexion.commit()
-conexion.close()
+if __name__ == "__main__":
+    main()
