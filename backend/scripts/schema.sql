@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS historico_defunciones_por_causa (
+CREATE TABLE IF NOT EXISTS historico_defunciones_por_causa(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     Grupo_codigo TEXT NOT NULL,
     Grupo_nombre TEXT NOT NULL,
