@@ -8,6 +8,33 @@ CREATE TABLE IF NOT EXISTS causas (
     Grupo_nombre TEXT NOT NULL
 );
 
+
+
+CREATE TABLE IF NOT EXISTS articulos (
+    PMID TEXT NOT NULL PRIMARY KEY,
+    Titulo TEXT NOT NULL,
+    Revista TEXT,
+    Fecha TEXT,        -- tal como la da PubMed (a veces solo año y mes)
+    Anio INTEGER,      -- para ordenar y filtrar
+    Autores TEXT,
+    Tipo TEXT,
+    MeSH TEXT,
+    Abstract TEXT      -- vacío si el artículo no tiene; preparado para el RAG
+);
+
+CREATE TABLE IF NOT EXISTS articulos_causas (
+    Causa_codigo TEXT NOT NULL REFERENCES causas (Causa_codigo),
+    PMID TEXT NOT NULL REFERENCES articulos (PMID),
+    Origen TEXT NOT NULL CHECK (Origen IN ('relevancia', 'reciente')),
+    Consulta TEXT NOT NULL,
+    Fecha_carga TEXT NOT NULL,
+    PRIMARY KEY (Causa_codigo, PMID, Origen)
+) WITHOUT ROWID;
+
+
+
+
+
 -- Defunciones por causa, sexo, edad, territorio y año (tabla 10803 del INE).
 -- Sin columna id y WITHOUT ROWID: la propia clave primaria ordena la tabla, así que no
 -- hace falta un índice aparte (con ~5 millones de filas duplicaría el espacio).

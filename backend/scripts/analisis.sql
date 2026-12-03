@@ -111,3 +111,6 @@ FROM historico_defunciones_por_comunidades
 WHERE Causa_codigo = '051' AND Territorio = 'Nacional'
   AND Sexo = 'Total' AND Edad = 'Todas las edades'
 ORDER BY Periodo;
+
+--Consulta 9
+SELECT * FROM articulos

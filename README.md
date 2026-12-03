@@ -9,7 +9,7 @@ Una demo con un caso piloto, la **enfermedad de Alzheimer** (causa `051` de la l
 - **Defunciones anuales, 1980–2024**, por sexo y grupo de edad (tabla 7947).
 - **Tasas de mortalidad, 1981–2024**, por 100.000 habitantes: la tasa bruta y la **tasa estandarizada por edad** (población estándar europea 2013), para Total, Hombres y Mujeres. El denominador sale de la población residente (tabla 56940).
 
-Además, la base de datos ya contiene las defunciones por **comunidad autónoma** de las 105 causas (tabla 10803, 1980–2024), todavía sin exponer en la API ni en la web.
+Además, la base de datos ya contiene las defunciones por **comunidad autónoma** de las 105 causas (tabla 10803, 1980–2024), todavía sin exponer en la API ni en la web. También puede guardar artículos de **PubMed** sobre cada causa (de momento, Alzheimer), que tampoco se exponen todavía.
 
 La API tiene dos endpoints (`/mortalidad` y `/tasas`) y una página HTML provisional.
 
@@ -18,7 +18,7 @@ La API tiene dos endpoints (`/mortalidad` y `/tasas`) y una página HTML provisi
 - La página provisional solo dibuja las defunciones; la gráfica de tasas está pendiente. Las tasas se consultan hoy por la API.
 - Los datos por comunidad están cargados, pero no se consultan desde la API, y faltan las tasas por comunidad (necesitan la población por territorio).
 - No hay tasas de 2025: falta la población a 1 de enero de 2026.
-- No incluye la búsqueda en PubMed.
+- Los artículos de PubMed se guardan en la base, pero no se consultan desde la API ni la web.
 
 ## Estructura
 
@@ -33,9 +33,10 @@ backend/
     Procesado_territorios.py   tabla 10803 -> defunciones por comunidad y catálogo de causas
     Procesado_población.py     tabla 56940 -> denominadores
     Carga_tabla_referencia.py  población estándar ESP 2013
+    Procesado_pubmed.py        PubMed (internet) -> artículos de cada causa
     analisis.sql           consultas de exploración
   notebooks/               auditorías de las tablas del INE
-  tests/                   tests de la API y de las tablas cargadas
+  tests/                   tests de la API, de las tablas cargadas y de PubMed (fixtures/: respuestas de ejemplo)
   data/raw/                CSV originales del INE (no versionados)
   data/reference/          población estándar ESP 2013 (versionada)
   data/processed/          CSV y base SQLite generados (no versionados)
@@ -52,6 +53,9 @@ ESP 2013 (esp2013.csv)  -> Carga_tabla_referencia.py -> tabla poblacion_estandar
 
 INE 10803 (por comunidad) -> Procesado_territorios.py -> tablas causas y historico_defunciones_por_comunidades
                               (aún sin usar en la API: faltan las tasas por comunidad)
+
+PubMed (E-utilities)      -> Procesado_pubmed.py -> tablas articulos y articulos_causas
+                              (aún sin usar en la API; necesita la tabla causas)
 ```
 
 ## 1. Preparar el entorno
@@ -88,7 +92,7 @@ El catálogo del resto de tablas (80185, 80189, 80190) está en [docs/healthscop
 
 ## 3. Cargar los datos en SQLite
 
-Ejecuta los cuatro scripts, desde cualquier carpeta (las rutas se calculan a partir del propio fichero):
+Ejecuta los cuatro scripts del INE y la población estándar, desde cualquier carpeta (las rutas se calculan a partir del propio fichero):
 
 ```powershell
 python backend/scripts/Procesado_causas.py
@@ -97,7 +101,21 @@ python backend/scripts/Procesado_población.py
 python backend/scripts/Carga_tabla_referencia.py
 ```
 
-Cada uno crea (si no existe) `backend/data/processed/healthscope.db` con las tablas y vistas de [backend/scripts/schema.sql](backend/scripts/schema.sql), vacía **su propia tabla** y la vuelve a llenar. Si alguna comprobación falla, se detiene con un `AssertionError` y la tabla conserva sus datos anteriores.
+El quinto script, `Procesado_pubmed.py`, es opcional para las tasas. Necesita internet, la tabla `causas` (la carga `Procesado_territorios.py`) y estas variables de entorno:
+
+| Variable | Obligatoria | Para qué |
+|---|---|---|
+| `NCBI_EMAIL` | Sí | Email de contacto que NCBI pide a los programas. Si falta, el script se detiene sin descargar nada |
+| `NCBI_API_KEY` | No | Clave de NCBI; se envía solo si existe |
+
+```powershell
+$env:NCBI_EMAIL = "tu_email"        # solo dura mientras esté abierta esta terminal
+python backend/scripts/Procesado_pubmed.py
+```
+
+No escribas estos valores en el código ni los subas al repositorio. Para añadir una causa, añade una línea al diccionario `CONSULTAS` del script.
+
+Cada script crea (si no existe) `backend/data/processed/healthscope.db` con las tablas y vistas de [backend/scripts/schema.sql](backend/scripts/schema.sql), vacía **sus propias tablas** y las vuelve a llenar. Si alguna comprobación falla, se detiene con un `AssertionError` y la tabla conserva sus datos anteriores.
 
 | Script | Hace | Comprueba |
 |---|---|---|
@@ -105,8 +123,9 @@ Cada uno crea (si no existe) `backend/data/processed/healthscope.db` con las tab
 | `Procesado_territorios.py` | Valida la tabla 10803 (estructura, cuadrícula completa, sin duplicados), asigna cada causa a su capítulo, comprueba que las 105 causas suman el total y cada capítulo su fila, y carga `causas` y `historico_defunciones_por_comunidades` (5.060.475 filas: 105 causas × 3 sexos × 17 edades × 21 territorios × 45 años) | Columnas, categorías, años desde 1980 sin huecos, sumas de causas y capítulos |
 | `Procesado_población.py` | Calcula el denominador (media de enero y julio de *t* y enero de *t*+1) y carga `poblacion` | Sin nulos, sumas por edad y por sexo, 22 tramos, margen de redondeo, NaN solo en 2025 |
 | `Carga_tabla_referencia.py` | Carga `poblacion_estandar` | 21 grupos de edad y pesos que suman 100.000 |
+| `Procesado_pubmed.py` | Por cada causa, busca en PubMed 20 artículos por relevancia y 20 por fecha, y carga `articulos` y `articulos_causas` (decisión 19). Si falla la red, se detiene con un `RuntimeError` antes de tocar la base | La causa existe en `causas`, PMIDs únicos, sin artículos huérfanos, 20 como máximo por causa y origen, títulos no vacíos |
 
-**Es seguro repetir cualquier script**: no hace falta borrar el `.db`. Los scripts son independientes, pero las tasas nacionales necesitan que estén cargadas `historico_defunciones_por_causa`, `poblacion` y `poblacion_estandar`. La base completa ocupa unos 350 MB. En las consultas sobre `historico_defunciones_por_comunidades` hay que filtrar siempre `Territorio`, `Sexo` y `Edad`: `Nacional`, `Total` y `Todas las edades` son sumas de otras filas.
+**Es seguro repetir cualquier script**: no hace falta borrar el `.db`. Los scripts son independientes (salvo `Procesado_pubmed.py`, que necesita la tabla `causas`), pero las tasas nacionales necesitan que estén cargadas `historico_defunciones_por_causa`, `poblacion` y `poblacion_estandar`. La base completa ocupa unos 350 MB. En las consultas sobre `historico_defunciones_por_comunidades` hay que filtrar siempre `Territorio`, `Sexo` y `Edad`: `Nacional`, `Total` y `Todas las edades` son sumas de otras filas.
 
 ## 4. Arrancar la API
 
@@ -164,19 +183,20 @@ Respuesta:
 
 ## 5. Ejecutar los tests
 
-Los tests necesitan la base SQLite generada en el paso 3 (todas las tablas). Se lanzan desde `backend/` con `python -m pytest`, que añade `backend/` al path para que funcione `from app.main import app`:
+Los tests necesitan la base SQLite generada en el paso 3 (menos las tablas de PubMed), salvo los de `test_pubmed.py`, que usan una base temporal y nunca llaman a internet. Se lanzan desde `backend/` con `python -m pytest`, que añade `backend/` al path para que funcione `from app.main import app`:
 
 ```powershell
 cd backend
 python -m pytest
 ```
 
-Hay 8 tests (los cinco de `test_comunidades.py` se omiten si la tabla territorial no está cargada):
+Hay 28 tests (los cinco de `test_comunidades.py` se omiten si la tabla territorial no está cargada):
 
 - `/mortalidad`: la serie por defecto tiene 45 años, termina en 2024 y ese año hubo 13.055 defunciones.
 - `/tasas`: 44 años (1981–2024); en 2024 hay 13.055 defunciones, tasa bruta 26,72 y estandarizada 21,84; `pocas_defunciones` es `false`.
 - `/tasas` con un sexo no válido devuelve 422.
 - `test_comunidades.py`: la cuadrícula está completa, el catálogo tiene 105 causas (el COVID cuelga de `001-008` y `051` es Alzheimer), no hay causas huérfanas, la serie nacional de Alzheimer coincide con la 7947 y `Nacional` es la suma de territorios (con `Extranjero`).
+- `test_pubmed.py` (20 tests): lectura del XML (abstract en partes o ausente, fechas parciales, sin autores), reintentos, PMID repetido entre búsquedas, carga completa y base intacta si falla la red.
 
 ## Limitaciones conocidas
 

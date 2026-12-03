@@ -27,6 +27,7 @@ Decisiones de método y de diseño de HealthScope, con su motivo. Reglas de este
 | 16 | Se cargan los 21 territorios, incluido `Extranjero` | Vigente |
 | 17 | Catálogo de causas aparte y tabla sin `id` (`WITHOUT ROWID`) | Vigente |
 | 18 | Qué se comprueba en el script y qué en el notebook | Vigente |
+| 19 | Artículos de PubMed: MeSH, 20 + 20 y copia en SQLite | Vigente |
 
 ---
 
@@ -251,6 +252,36 @@ Decisiones de método y de diseño de HealthScope, con su motivo. Reglas de este
 **Qué comprueba el script.** Columnas, categorías esperadas (sexos, edades, territorios, 120 causas), años consecutivos desde 1980 sin fijar el último, cuadrícula completa sin duplicados, total = suma de las 105 causas, y cada capítulo = suma de sus causas.
 
 **Motivo.** Una descarga nueva con un año más es válida y no debe rechazarse; un cambio de nombres, tramos o jerarquía sí debe detener la carga. El capítulo de cada causa se deduce del orden de las 120 causas únicas (no de 5,8 millones de filas) y las sumas comprueban que es correcto.
+
+## 19. Artículos de PubMed: MeSH, 20 + 20 y copia en SQLite
+
+*Registrada el 2026-12-03.*
+
+**Decisión.** `Procesado_pubmed.py` descarga de PubMed (E-utilities de NCBI) los artículos de cada causa y los guarda en `articulos` y `articulos_causas`. Cada causa tiene una consulta con su término MeSH y dos búsquedas: los 20 primeros por relevancia (`Origen = 'relevancia'`) y los 20 primeros por fecha de publicación (`Origen = 'reciente'`). La API nunca llama a este script ni a PubMed: solo leerá SQLite.
+
+**Motivo.**
+
+- **MeSH.** Es el vocabulario controlado con el que se indexan los artículos en MEDLINE: recoge los que tratan el tema aunque usen otras palabras y evita los que solo lo mencionan.
+- **20 + 20.** La relevancia y la novedad responden a preguntas distintas. Son pocos artículos, suficientes para mostrarlos y para probar el futuro RAG. La cifra es una elección práctica, no un umbral con base estadística.
+- **Copia en SQLite.** La web no depende de que NCBI responda ni de su límite de 3 peticiones por segundo, y todos los usuarios ven los mismos datos, con su `Consulta` y su `Fecha_carga`.
+- **Script aparte.** Una visita a la web no debe provocar descargas ni escrituras en la base.
+
+**Consecuencias.**
+
+- Los datos son una foto del día de la carga: para actualizarlos hay que repetir el script, que sustituye los anteriores.
+- Los artículos muy nuevos o no indexados en MEDLINE no tienen MeSH y no aparecen.
+- `reciente` ordena por la fecha del número de la revista, que puede ser futura. El 2026-12-03 los 20 «recientes» de Alzheimer tenían fecha de 2027.
+- `relevancia` no significa «artículos clásicos»: ese mismo día, 19 de los 20 eran de 2026 y el otro de 2027.
+- Un artículo puede llegar por las dos búsquedas: una fila en `articulos` y dos en `articulos_causas`.
+- Los capítulos de libro (`PubmedBookArticle`) se omiten con un aviso, porque tienen otra estructura y no tienen revista. En ese caso quedan menos de 20.
+- De cada término MeSH se guarda el descriptor, no los calificadores (`/genetics`, `/therapy`).
+- Se descarga y comprueba todo antes de escribir. Después, cada tabla se carga en su propia transacción (decisión 11): si fallara la segunda, hay que repetir el script.
+
+**Alternativas descartadas.**
+
+- Consultar PubMed en vivo desde la API: más lento, dependiente de un servicio externo y con resultados que cambian entre visitas.
+- Buscar por texto libre (`alzheimer`): incluye artículos que solo mencionan la enfermedad.
+- Usar ESummary: EFetch ya devuelve todos los campos, y ESummary no trae el abstract.
 
 ---
 
