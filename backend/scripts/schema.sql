@@ -1,3 +1,29 @@
+-- Catálogo de las 105 causas individuales de la lista reducida del INE, con su capítulo.
+-- Lo carga Procesado_territorios.py; las tablas de defunciones por comunidad guardan
+-- solo el código de la causa y se unen a esta tabla para obtener los nombres.
+CREATE TABLE IF NOT EXISTS causas (
+    Causa_codigo TEXT NOT NULL PRIMARY KEY,
+    Causa_nombre TEXT NOT NULL,
+    Grupo_codigo TEXT NOT NULL,
+    Grupo_nombre TEXT NOT NULL
+);
+
+-- Defunciones por causa, sexo, edad, territorio y año (tabla 10803 del INE).
+-- Sin columna id y WITHOUT ROWID: la propia clave primaria ordena la tabla, así que no
+-- hace falta un índice aparte (con ~5 millones de filas duplicaría el espacio).
+-- El orden de la clave sirve a las consultas por causa, territorio y sexo.
+-- Sexo = 'Total' y Edad = 'Todas las edades' son sumas de otras filas: filtrar siempre
+-- por un valor concreto de ambos, o se cuentan las defunciones dos veces.
+CREATE TABLE IF NOT EXISTS historico_defunciones_por_comunidades (
+    Causa_codigo TEXT NOT NULL REFERENCES causas (Causa_codigo),
+    Territorio TEXT NOT NULL,
+    Sexo TEXT NOT NULL,
+    Edad TEXT NOT NULL,
+    Periodo INTEGER NOT NULL,
+    Total INTEGER NOT NULL CHECK (Total >= 0),
+    PRIMARY KEY (Causa_codigo, Territorio, Sexo, Edad, Periodo)
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS historico_defunciones_por_causa(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     Grupo_codigo TEXT NOT NULL,

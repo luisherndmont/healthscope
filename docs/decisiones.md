@@ -3,7 +3,7 @@
 Decisiones de método y de diseño de HealthScope, con su motivo. Reglas de este registro:
 
 - Si una decisión cambia, **no se borra**: se añade una entrada nueva que la sustituye y la antigua se marca como *Sustituida*.
-- Las entradas 6–13 se redactaron el 2026-12-01 para recoger decisiones que ya estaban aplicadas en el código. La fecha indicada es la del registro, no la de la decisión.
+- Las entradas 6–14 se redactaron el 2026-12-01 para recoger decisiones que ya estaban aplicadas en el código. La fecha indicada es la del registro, no la de la decisión.
 
 ## Índice
 
@@ -23,6 +23,10 @@ Decisiones de método y de diseño de HealthScope, con su motivo. Reglas de este
 | 12 | Validación de parámetros con `Literal` | Vigente |
 | 13 | Umbral de aviso por pocas defunciones: 20 | Vigente |
 | 14 | Se cargan las 105 causas individuales, con su capítulo | Vigente |
+| 15 | Tabla territorial independiente, con sus propios tramos de edad | Vigente |
+| 16 | Se cargan los 21 territorios, incluido `Extranjero` | Vigente |
+| 17 | Catálogo de causas aparte y tabla sin `id` (`WITHOUT ROWID`) | Vigente |
+| 18 | Qué se comprueba en el script y qué en el notebook | Vigente |
 
 ---
 
@@ -189,15 +193,69 @@ Decisiones de método y de diseño de HealthScope, con su motivo. Reglas de este
 
 - El capítulo se asigna por el orden de las filas del CSV (cada causa hereda el último encabezado anterior). Vale para el fichero descargado; ante una actualización hay que revisarlo.
 - Tres capítulos tienen una sola causa (`073`, `081`, `082`): su fila es a la vez causa y encabezado, y se conserva como causa.
-- Los códigos `00A`–`00C` no tienen un rango numérico que los ligue a un capítulo; su capítulo es el que les corresponde por posición y no está verificado.
+- Los códigos `00A`–`00C` no tienen un rango numérico que los ligue a un capítulo; su capítulo es el que les corresponde por posición (`001-008`). Verificado el 2026-12-03: la 10803 descuadra en `001-008` solo si no se cuentan, y el total `001-102` los incluye (ver [auditoría de la 10803](auditorias/10803_mortalidad_territorios.md)).
 - Se pierden los totales de capítulo como filas, pero se pueden recalcular agrupando por `Grupo_codigo`.
 - La base antigua no se actualiza con `CREATE TABLE IF NOT EXISTS`: hay que borrarla o eliminar la tabla antes de cargar.
 
-**Pendiente.** Comprobar que la suma de las 105 causas coincide con el total `001-102` y que la suma de cada capítulo coincide con su fila.
+**Pendiente.** Incorporar a `Procesado_causas.py` las comprobaciones que ya hace `Procesado_territorios.py`: la suma de las 105 causas coincide con el total `001-102` y la de cada capítulo con su fila. Sobre la 10803 (que contiene los mismos datos nacionales) ya se han comprobado.
+
+## 15. Tabla territorial independiente, con sus propios tramos de edad
+
+*Registrada el 2026-12-03.*
+
+**Decisión.** Las defunciones por comunidad se guardan en una tabla propia, `historico_defunciones_por_comunidades`, y no se mezclan con `historico_defunciones_por_causa` (tabla 7947).
+
+**Motivo.** La 10803 tiene 17 edades (tramos de 1 a 14, 15 a 29 y 30 a 39 años) y la 7947, 22. Una sola tabla mezclaría tramos incompatibles bajo la misma columna `Edad`, y los tramos más finos de la 7947 no se pueden obtener de la 10803.
+
+**Consecuencias.**
+
+- La estandarización territorial usará 16 tramos: los pesos ESP 2013 se suman por tramo (las fronteras encajan, ver auditoría) y la población de la 56940 se agrupa con los mismos cortes.
+- Las series nacionales de la 7947 siguen usando los 21 tramos. Para comparar ambas hay que agrupar la 7947.
+
+## 16. Se cargan los 21 territorios, incluido `Extranjero`
+
+*Registrada el 2026-12-03.*
+
+**Decisión.** La tabla territorial conserva `Nacional`, las 17 comunidades, Ceuta, Melilla y `Extranjero`.
+
+**Motivo.** `Extranjero` forma parte de `Nacional`: sin él, la suma de territorios descuadra con el total nacional en 80.079 grupos; con él, solo en 8 (un único caso, ver auditoría). Dejarlo fuera haría que `Nacional` y la suma de territorios dejaran de coincidir, y es una pérdida irreversible dentro de la base. Excluirlo de las consultas es trivial.
+
+**Consecuencias.**
+
+- `Extranjero` no tiene población de referencia: las vistas de tasas por territorio deben excluirlo.
+- Una suma de comunidades no da el total nacional salvo que se añada `Extranjero`.
+- En SQL hay que filtrar siempre `Territorio` (y `Sexo`, `Edad`): `Nacional`, `Sexo = Total` y `Edad = Todas las edades` son sumas de otras filas.
+
+**Alternativa descartada.** Excluir `Extranjero` al cargar: es defendible, pero se pierde información y rompe la suma.
+
+## 17. Catálogo de causas aparte y tabla sin `id` (`WITHOUT ROWID`)
+
+*Registrada el 2026-12-03.*
+
+**Decisión.** Los nombres de causa y capítulo viven en una tabla `causas` (105 filas). La tabla territorial guarda solo `Causa_codigo` y tiene como clave primaria (`Causa_codigo`, `Territorio`, `Sexo`, `Edad`, `Periodo`), sin columna `id` y declarada `WITHOUT ROWID`.
+
+**Motivo.** Con unos 5 millones de filas, repetir los nombres y mantener un `id` más un índice `UNIQUE` aparte ocupa mucho espacio. Medido con datos sintéticos de la misma forma: unos 1.000 MB con el diseño de la tabla 7947 (nombres repetidos, `id` y `UNIQUE`) frente a unos 310 MB con este. La clave primaria ordena la tabla y sirve de índice para las consultas por causa, territorio y sexo.
+
+**Consecuencias.**
+
+- Para ver nombres hay que unir con `causas` (`JOIN causas USING (Causa_codigo)`).
+- La tabla `causas` la carga `Procesado_territorios.py`. La 7947 sigue con su diseño original; unificarlas queda como mejora posible.
+- La carga inserta ordenado por clave y por lotes (`chunksize`), y tarda segundos.
+
+## 18. Qué se comprueba en el script y qué en el notebook
+
+*Registrada el 2026-12-03.*
+
+**Decisión.** El notebook de auditoría certifica **un fichero concreto** (con su hash SHA-256). El script de carga comprueba la **estructura y la coherencia**, no el hash.
+
+**Qué comprueba el script.** Columnas, categorías esperadas (sexos, edades, territorios, 120 causas), años consecutivos desde 1980 sin fijar el último, cuadrícula completa sin duplicados, total = suma de las 105 causas, y cada capítulo = suma de sus causas.
+
+**Motivo.** Una descarga nueva con un año más es válida y no debe rechazarse; un cambio de nombres, tramos o jerarquía sí debe detener la carga. El capítulo de cada causa se deduce del orden de las 120 causas únicas (no de 5,8 millones de filas) y las sumas comprueban que es correcto.
 
 ---
 
 ## Preguntas abiertas
 
 - **Salto de 1999.** En 1999 el INE pasó de la CIE-9 a la CIE-10. Las defunciones por Alzheimer suben de 3.264 a 5.086 y la tasa estandarizada total pasa de 11,03 (1998) a 17,03 (1999). Además hay saltos en 1997–1998 en algunas series. No está verificado qué parte se debe al cambio de clasificación y qué parte a un cambio real. Hasta comprobarlo en la metodología del INE, la serie no debe leerse como continua a través de 1999.
+- **Tasas por comunidad.** Falta cargar la población por territorio (tabla 56940) y adaptar la estandarización a los 16 tramos de la 10803 (decisión 15).
 - **2025.** No tiene tasa (ver decisión 6). Cuando exista la población a 1 de enero de 2026, se podrá calcular.

@@ -43,13 +43,13 @@
 ## 6. Validaciones (en `Procesado_causas.py`)
 - 356.400 filas de partida y sin valores vacíos en `Total`.
 - Ninguna causa queda sin capítulo asignado.
-- Resultado esperado tras filtrar: 311.850 filas (105 causas × 3 sexos × 22 edades × 45 años). *(Pendiente confirmar con la carga.)*
+- Resultado tras filtrar: 311.850 filas (105 causas × 3 sexos × 22 edades × 45 años). Confirmado al ejecutar el script (2026-12-03).
 
 ## 7. Limitaciones
 - Las comprobaciones son de consistencia interna: no aseguran que la fuente, aunque oficial, sea correcta.
 - La comparabilidad CIE-9/CIE-10 de la causa `051` no está verificada (hallazgo 5).
 - La asignación de capítulo se hace por el orden de las filas del CSV (cada causa hereda el último encabezado de capítulo anterior). Es válida para el fichero descargado; con una actualización habría que revisarla.
-- Los códigos `00A`–`00C` (COVID) no tienen rango numérico que los ligue a un capítulo; su capítulo es el que les corresponde por posición en el fichero y no está verificado.
+- Los códigos `00A`–`00C` (COVID) no tienen rango numérico que los ligue a un capítulo; se les asigna el que les corresponde por posición en el fichero (`001-008`). La auditoría de la 10803 lo respalda: el total `001-102` los incluye y `001-008` solo cuadra si se cuentan.
 - No se han comprobado posibles revisiones de la serie por el INE.
 
 ## 8. Resultado
@@ -58,6 +58,5 @@
 - **Uso:** numerador de las tasas, cruzada con `poblacion` por `Sexo`, `Edad` y `Periodo`.
 
 ## 9. Pendiente
-- Comprobar que la suma de las 105 causas coincide con el total oficial `001-102` (si no cuadra, ver si la diferencia son los códigos `00A`–`00C`).
-- Comprobar que la suma de las causas de cada capítulo coincide con la fila del capítulo.
+- Añadir a `Procesado_causas.py` las dos comprobaciones de suma (105 causas = total `001-102`; causas de cada capítulo = su fila), como ya hace `Procesado_territorios.py`. Sobre los datos nacionales ya se han comprobado a través de la tabla 10803, cuyas filas `Nacional` coinciden con esta tabla ([auditoría de la 10803](10803_mortalidad_territorios.md)).
 - Consultar la metodología del INE sobre la lista reducida y las equivalencias CIE-9/CIE-10 para el código `051`.

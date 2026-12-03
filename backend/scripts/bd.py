@@ -14,19 +14,24 @@ RUTA_SCHEMA = RAIZ / "backend" / "scripts" / "schema.sql"
 
 # Solo se puede recargar una tabla de esta lista (el nombre se inserta en un DELETE).
 TABLAS_CARGABLES = {
+    "causas",
     "historico_defunciones_por_causa",
+    "historico_defunciones_por_comunidades",
     "poblacion",
     "poblacion_estandar",
 }
 
 
-def recargar_tabla(df, tabla):
+def recargar_tabla(df, tabla, chunksize=100_000):
     """Vacía `tabla` y la rellena con `df`, todo en una única transacción.
 
     Es repetible: ejecutarla dos veces deja el mismo resultado. Si la inserción
     falla, se deshace también el borrado y la tabla conserva sus datos anteriores.
     Sustituye solo los datos de su tabla (nunca `if_exists='replace'`, que
-    eliminaría las restricciones UNIQUE definidas en schema.sql).
+    eliminaría las restricciones definidas en schema.sql).
+
+    `chunksize` inserta las filas por lotes: con millones de filas evita construir
+    todas las tuplas de golpe en memoria.
     """
     if tabla not in TABLAS_CARGABLES:
         raise ValueError(f"Tabla no permitida: {tabla}")
@@ -37,7 +42,7 @@ def recargar_tabla(df, tabla):
         # executescript confirma lo pendiente antes de ejecutar: va primero.
         conexion.executescript(RUTA_SCHEMA.read_text(encoding="utf-8"))
         conexion.execute(f"DELETE FROM {tabla}")
-        df.to_sql(tabla, conexion, if_exists="append", index=False)
+        df.to_sql(tabla, conexion, if_exists="append", index=False, chunksize=chunksize)
         conexion.commit()
     except Exception:
         conexion.rollback()
@@ -45,4 +50,4 @@ def recargar_tabla(df, tabla):
     finally:
         conexion.close()
 
-    print(f"{tabla}: {len(df)} filas cargadas en {RUTA_BD}")
+    print(f"{tabla}: {len(df):,} filas cargadas en {RUTA_BD}")

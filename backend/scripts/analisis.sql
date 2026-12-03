@@ -104,3 +104,10 @@ HAVING SUM(pe.Peso) = 100000;
 SELECT *
 FROM tasas_edad
 WHERE tasa_por_100000 IS NULL;
+
+--Consulta 8
+SELECT Periodo, Total
+FROM historico_defunciones_por_comunidades
+WHERE Causa_codigo = '051' AND Territorio = 'Nacional'
+  AND Sexo = 'Total' AND Edad = 'Todas las edades'
+ORDER BY Periodo;

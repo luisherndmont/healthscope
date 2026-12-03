@@ -4,17 +4,19 @@ HealthScope es una aplicación web para explorar estadísticas oficiales de salu
 
 ## Qué muestra hoy
 
-Una demo con un caso piloto, la **enfermedad de Alzheimer** (causa `051` de la lista reducida del INE), a partir de dos tablas del INE:
+Una demo con un caso piloto, la **enfermedad de Alzheimer** (causa `051` de la lista reducida del INE), a partir de dos tablas del INE. La tabla de defunciones guarda las **105 causas individuales** de la lista reducida, cada una con su capítulo (grupo); de momento las tasas solo están habilitadas para Alzheimer:
 
 - **Defunciones anuales, 1980–2024**, por sexo y grupo de edad (tabla 7947).
 - **Tasas de mortalidad, 1981–2024**, por 100.000 habitantes: la tasa bruta y la **tasa estandarizada por edad** (población estándar europea 2013), para Total, Hombres y Mujeres. El denominador sale de la población residente (tabla 56940).
+
+Además, la base de datos ya contiene las defunciones por **comunidad autónoma** de las 105 causas (tabla 10803, 1980–2024), todavía sin exponer en la API ni en la web.
 
 La API tiene dos endpoints (`/mortalidad` y `/tasas`) y una página HTML provisional.
 
 **Lo que todavía no hace:**
 
 - La página provisional solo dibuja las defunciones; la gráfica de tasas está pendiente. Las tasas se consultan hoy por la API.
-- No hay datos por comunidad autónoma ni otras causas de muerte.
+- Los datos por comunidad están cargados, pero no se consultan desde la API, y faltan las tasas por comunidad (necesitan la población por territorio).
 - No hay tasas de 2025: falta la población a 1 de enero de 2026.
 - No incluye la búsqueda en PubMed.
 
@@ -27,12 +29,13 @@ backend/
   scripts/
     schema.sql             tablas y vistas de SQLite
     bd.py                  rutas y carga común en SQLite
-    Procesado_alzheimer.py     tabla 7947 -> defunciones
+    Procesado_causas.py        tabla 7947 -> defunciones de las 105 causas
+    Procesado_territorios.py   tabla 10803 -> defunciones por comunidad y catálogo de causas
     Procesado_población.py     tabla 56940 -> denominadores
     Carga_tabla_referencia.py  población estándar ESP 2013
     analisis.sql           consultas de exploración
   notebooks/               auditorías de las tablas del INE
-  tests/                   tests de la API
+  tests/                   tests de la API y de las tablas cargadas
   data/raw/                CSV originales del INE (no versionados)
   data/reference/          población estándar ESP 2013 (versionada)
   data/processed/          CSV y base SQLite generados (no versionados)
@@ -42,10 +45,13 @@ docs/                      product brief, catálogo de fuentes, auditorías y de
 ## Cómo fluyen los datos
 
 ```
-INE 7947 (defunciones)  -> Procesado_alzheimer.py  -> tabla historico_defunciones_por_causa --+
+INE 7947 (defunciones)  -> Procesado_causas.py     -> tabla historico_defunciones_por_causa --+
 INE 56940 (población)   -> Procesado_población.py  -> tabla poblacion ------------------------+--> vistas tasas_edad
 ESP 2013 (esp2013.csv)  -> Carga_tabla_referencia.py -> tabla poblacion_estandar -------------+    y tasas_estandarizadas
                                                                                                    --> API --> web
+
+INE 10803 (por comunidad) -> Procesado_territorios.py -> tablas causas y historico_defunciones_por_comunidades
+                              (aún sin usar en la API: faltan las tasas por comunidad)
 ```
 
 ## 1. Preparar el entorno
@@ -69,21 +75,24 @@ Los datos del INE no están en el repositorio: `backend/data/raw/` y `backend/da
 | Tabla | Contenido | Guardar como |
 |---|---|---|
 | [7947](https://www.ine.es/jaxiT3/Tabla.htm?t=7947) | Defunciones por causas (lista reducida), sexo y grupos de edad | `backend/data/raw/mortality/historical/7947_Historico_Defunciones_causa_sexo_edad_año.csv` |
+| [10803](https://www.ine.es/jaxiT3/Tabla.htm?t=10803) | Defunciones por causas (lista reducida), sexo, grupos de edad y comunidad autónoma | `backend/data/raw/mortality/historical/10803_Historico_Defunciones_por_comunidades.csv` |
 | 56940 | Población residente por fecha, sexo y edad simple, desde 1971 | `backend/data/raw/population/56940_Población_residente_por_fecha_sexo_edad_desde_1971.csv` |
 
 Para ambas, selecciona **todas** las opciones de cada variable y descarga **CSV separado por `;`**. Los nombres de fichero deben ser exactamente los de la tabla, porque los scripts los buscan así.
 
 - La 7947 completa tiene 356.400 filas y las columnas `Causa de muerte;Sexo;Edad;Periodo;Total`.
+- La 10803 completa tiene 5.783.400 filas (≈ 566 MB) y las columnas `Causa de muerte;Sexo;Edad;Comunidades y Ciudades Autónomas;Periodo;Total`. Auditoría en [docs/auditorias/10803_mortalidad_territorios.md](docs/auditorias/10803_mortalidad_territorios.md).
 - Para la 56940, la fecha de descarga y las comprobaciones están en [docs/auditorias/56940_poblacion.md](docs/auditorias/56940_poblacion.md).
 
-El catálogo del resto de tablas (10803, 80185, 80189, 80190) está en [docs/healthscope_catalogo_fuentes_v0_1.md](docs/healthscope_catalogo_fuentes_v0_1.md); la demo actual no las usa.
+El catálogo del resto de tablas (80185, 80189, 80190) está en [docs/healthscope_catalogo_fuentes_v0_1.md](docs/healthscope_catalogo_fuentes_v0_1.md); la demo actual no las usa.
 
 ## 3. Cargar los datos en SQLite
 
-Ejecuta los tres scripts, en este orden, desde cualquier carpeta (las rutas se calculan a partir del propio fichero):
+Ejecuta los cuatro scripts, desde cualquier carpeta (las rutas se calculan a partir del propio fichero):
 
 ```powershell
-python backend/scripts/Procesado_alzheimer.py
+python backend/scripts/Procesado_causas.py
+python backend/scripts/Procesado_territorios.py
 python backend/scripts/Procesado_población.py
 python backend/scripts/Carga_tabla_referencia.py
 ```
@@ -92,11 +101,12 @@ Cada uno crea (si no existe) `backend/data/processed/healthscope.db` con las tab
 
 | Script | Hace | Comprueba |
 |---|---|---|
-| `Procesado_alzheimer.py` | Filtra la causa `051` y carga `historico_defunciones_por_causa`; también genera `datos_alzheimer.csv` | 356.400 filas de partida, sin vacíos, una sola causa, 2.970 filas y 45 años |
+| `Procesado_causas.py` | Separa código y nombre de la causa, descarta el total general (`001-102`) y los totales de capítulo (códigos con guion), asigna a cada causa su capítulo (`Grupo_codigo`, `Grupo_nombre`) y carga `historico_defunciones_por_causa`; también genera `causas.csv` | 356.400 filas de partida, sin vacíos, ninguna causa sin capítulo |
+| `Procesado_territorios.py` | Valida la tabla 10803 (estructura, cuadrícula completa, sin duplicados), asigna cada causa a su capítulo, comprueba que las 105 causas suman el total y cada capítulo su fila, y carga `causas` y `historico_defunciones_por_comunidades` (5.060.475 filas: 105 causas × 3 sexos × 17 edades × 21 territorios × 45 años) | Columnas, categorías, años desde 1980 sin huecos, sumas de causas y capítulos |
 | `Procesado_población.py` | Calcula el denominador (media de enero y julio de *t* y enero de *t*+1) y carga `poblacion` | Sin nulos, sumas por edad y por sexo, 22 tramos, margen de redondeo, NaN solo en 2025 |
 | `Carga_tabla_referencia.py` | Carga `poblacion_estandar` | 21 grupos de edad y pesos que suman 100.000 |
 
-**Es seguro repetir cualquier script**: no hace falta borrar el `.db`. Los scripts son independientes, pero las tasas necesitan que estén cargadas las tres tablas.
+**Es seguro repetir cualquier script**: no hace falta borrar el `.db`. Los scripts son independientes, pero las tasas nacionales necesitan que estén cargadas `historico_defunciones_por_causa`, `poblacion` y `poblacion_estandar`. La base completa ocupa unos 350 MB. En las consultas sobre `historico_defunciones_por_comunidades` hay que filtrar siempre `Territorio`, `Sexo` y `Edad`: `Nacional`, `Total` y `Todas las edades` son sumas de otras filas.
 
 ## 4. Arrancar la API
 
@@ -116,7 +126,7 @@ Ejemplo: <http://127.0.0.1:8000/mortalidad?sexo=Mujeres&edad=De%2085%20a%2089%20
 
 | Parámetro | Por defecto | Valores |
 |---|---|---|
-| `causa` | `051` | Código de causa del INE. Hoy solo está cargado `051` |
+| `causa` | `051` | Código de una causa individual del INE (por ejemplo `051`; también `00A`–`00C` para COVID). Los códigos de capítulo (con guion) no están cargados: devuelven `datos: []` |
 | `sexo` | `Total` | `Total`, `Hombres`, `Mujeres` |
 | `edad` | `Todas las edades` | Los grupos de edad de la tabla 7947, con el texto exacto (`De 85 a 89 años`, `95 y más años`…) |
 | `desde`, `hasta` | `1980`, `2024` | Años incluidos |
@@ -154,25 +164,27 @@ Respuesta:
 
 ## 5. Ejecutar los tests
 
-Los tests necesitan la base SQLite generada en el paso 3 (las tres tablas). Se lanzan desde `backend/` con `python -m pytest`, que añade `backend/` al path para que funcione `from app.main import app`:
+Los tests necesitan la base SQLite generada en el paso 3 (todas las tablas). Se lanzan desde `backend/` con `python -m pytest`, que añade `backend/` al path para que funcione `from app.main import app`:
 
 ```powershell
 cd backend
 python -m pytest
 ```
 
-Hay 3 tests:
+Hay 8 tests (los cinco de `test_comunidades.py` se omiten si la tabla territorial no está cargada):
 
 - `/mortalidad`: la serie por defecto tiene 45 años, termina en 2024 y ese año hubo 13.055 defunciones.
 - `/tasas`: 44 años (1981–2024); en 2024 hay 13.055 defunciones, tasa bruta 26,72 y estandarizada 21,84; `pocas_defunciones` es `false`.
 - `/tasas` con un sexo no válido devuelve 422.
+- `test_comunidades.py`: la cuadrícula está completa, el catálogo tiene 105 causas (el COVID cuelga de `001-008` y `051` es Alzheimer), no hay causas huérfanas, la serie nacional de Alzheimer coincide con la 7947 y `Nacional` es la suma de territorios (con `Extranjero`).
 
 ## Limitaciones conocidas
 
 - **Salto de 1999 (pregunta abierta).** En 1999 el INE pasó de la CIE-9 a la CIE-10. Ese año las defunciones por Alzheimer suben un 56 % (de 3.264 a 5.086). Todavía no está verificado qué parte se debe al cambio de clasificación y qué parte a un cambio real. Hasta resolverlo, no hay que interpretar la serie como continua a través de 1999. Ver [docs/decisiones.md](docs/decisiones.md), «Preguntas abiertas».
 - **La tasa estandarizada sirve para comparar, no mide el riesgo individual.** La bruta refleja también el envejecimiento de la población; la estandarizada lo elimina usando una estructura de edad fija (ESP 2013).
 - **Pocas defunciones.** Con menos de 20 defunciones al año, la tasa tiene un error relativo de alrededor del 22 % o más; la API lo señala con `pocas_defunciones`.
-- **Solo ámbito nacional y una causa.** La demo no tiene comunidades autónomas ni otras causas.
+- **Solo ámbito nacional y una causa en la API.** Hay datos por comunidad y de las 105 causas en la base, pero la API y la web solo muestran Alzheimer a nivel nacional.
+- **Un caso de 1982 no cuadra entre niveles.** En la 10803, una defunción de mujer menor de un año figura en la causa `043` a nivel nacional y en la `042` sumando territorios. El total no cambia (ver la auditoría de la 10803).
 - **Comprobaciones internas.** Las auditorías verifican la coherencia interna de cada tabla: no hay nulos ni duplicados, y Hombres + Mujeres = Total. No verifican que la fuente sea correcta.
 - **Interfaz provisional.** Ver [docs/decisiones.md](docs/decisiones.md), decisión 1.
 
