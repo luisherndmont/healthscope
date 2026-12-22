@@ -1,7 +1,7 @@
 import sqlite3
 from pathlib import Path
 from typing import Literal
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
 
@@ -109,6 +109,67 @@ def info_tasas(
         ],
     }
 
+
+
+#--------------------------------------------------------------------------------------------------
+#Literatura (artículos de PubMed ya guardados en la base; la API nunca llama a PubMed)
+#--------------------------------------------------------------------------------------------------
+
+CONSULTA_LITERATURA = """
+SELECT
+    a.PMID,
+    a.Titulo,
+    a.Revista,
+    a.Fecha,
+    a.Anio,
+    a.Autores,
+    a.Tipo,
+    a.MeSH,
+    a.Abstract
+FROM articulos_causas AS ac
+INNER JOIN articulos AS a ON a.PMID = ac.PMID
+WHERE ac.Causa_codigo = ?
+  AND ac.Origen = ?
+ORDER BY a.Anio DESC, a.PMID DESC
+"""
+
+
+@app.get("/literatura")
+def info_literatura(
+    causa: str = "051",
+    origen: Literal["relevancia", "reciente"] = "relevancia",
+):
+    try:
+        conexion = sqlite3.connect(f"file:{RUTA_DB.as_posix()}?mode=ro", uri=True)
+        try:
+            filas = conexion.execute(CONSULTA_LITERATURA, (causa, origen)).fetchall()
+        finally:
+            conexion.close()
+    except sqlite3.Error:
+        raise HTTPException(
+            status_code=503,
+            detail="No se pudieron leer los artículos de la base de datos.",
+        )
+
+    return {
+        "causa": causa,
+        "origen": origen,
+        "mensaje": None if filas else "No hay artículos guardados para esta causa y este criterio.",
+        "datos": [
+            {
+                "pmid": pmid,
+                "titulo": titulo,
+                "revista": revista,
+                "fecha": fecha,
+                "anio": anio,
+                "autores": autores,
+                "tipo": tipo,
+                "mesh": mesh,
+                "abstract": abstract,
+            }
+            for pmid, titulo, revista, fecha, anio, autores, tipo, mesh, abstract in filas
+        ],
+    }
 
 
 RUTA_WEB = Path(__file__).resolve().parent / "static"
