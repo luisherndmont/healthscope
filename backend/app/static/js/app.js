@@ -15,6 +15,7 @@ const estado = {
   desde: ANIO_MIN,
   hasta: ANIO_MAX,
   comparar: false,
+  anioMapa: null,                 // null: el mapa sigue al último año del rango (ver mapa.js)
   medida: "tasa_estandarizada"   // tasa que se dibuja al comparar; no va en la URL
 };
 
@@ -92,7 +93,8 @@ const memoria = new Map();   // dirección -> promesa con la respuesta
 
 // Pide datos. Si la misma dirección ya se pidió, devuelve lo guardado sin llamar al servidor
 function pedir(ruta, parametros = {}) {
-  const url = ruta + "?" + new URLSearchParams(parametros);
+  const consulta = new URLSearchParams(parametros).toString();
+  const url = consulta ? ruta + "?" + consulta : ruta;
   if (!memoria.has(url)) {
     const promesa = descargar(url);
     promesa.catch(() => memoria.delete(url));   // un fallo no se guarda: se podrá reintentar
@@ -137,14 +139,15 @@ function leerEstadoDeURL() {
     causa: parametros.get("causa") || CAUSA_INICIAL,
     sexo: SEXOS.includes(sexo) ? sexo : "Total",
     desde, hasta,
-    comparar: parametros.get("comparar") === "1"
+    comparar: parametros.get("comparar") === "1",
+    anioMapa: normalizarAnioMapa(leerAnio("anioMapa", hasta), hasta)
   };
 }
 
 // Escribe los filtros en la URL sin recargar ni llenar el historial
 function guardarEstadoEnURL() {
   const { causa, sexo, desde, hasta, comparar } = estado;
-  const parametros = new URLSearchParams({ causa, sexo, desde, hasta });
+  const parametros = new URLSearchParams({ causa, sexo, desde, hasta, anioMapa: anioDelMapa() });
   if (comparar) parametros.set("comparar", "1");
   history.replaceState(null, "", "?" + parametros + location.hash);
 }
@@ -168,6 +171,7 @@ function cambiarFiltros(cambios, espera = 0) {
   temporizador = setTimeout(() => {
     guardarEstadoEnURL();
     paneles.forEach(cargarPanel);
+    cargarMapa();
   }, espera);
 }
 
@@ -187,6 +191,7 @@ function pintarFiltros() {
   porId("deslizador").style.setProperty("--inicio", fraccion(desde));
   porId("deslizador").style.setProperty("--fin", fraccion(hasta));
 
+  pintarControlesMapa();
   if (porId("combo-panel").hidden) restaurarBuscador();
 }
 
@@ -761,17 +766,17 @@ function crearCabeceraArticulo(articulo, origen) {
   return fila;
 }
 
-// Revista, fecha (con su pista si es la del número de la revista) y autores
-function crearMeta({ revista, fecha, anio, fecha_origen, autores }) {
+// Qué fecha es la que da la API, según fecha_origen
+const ETIQUETAS_FECHA = {
+  electronica: "Publicado en línea: ",
+  revista: "Número de la revista: "
+};
+
+// Revista, fecha con su etiqueta (si la hay) y autores
+function crearMeta({ revista, fecha, fecha_origen, autores }) {
   const meta = crear("div", "articulo-meta");
-  const publicacion = crear("p");
-  if (revista) publicacion.append(crear("span", "articulo-revista", revista));
-  // Si la fecha es solo el año no se repite: ya está en la fila de arriba
-  if (fecha && fecha !== String(anio)) publicacion.append(revista ? " · " : "", fecha);
-  if (fecha && fecha_origen === "revista") {
-    publicacion.append(" ", crear("span", "articulo-pista", "(fecha del número de la revista)"));
-  }
-  if (publicacion.hasChildNodes()) meta.append(publicacion);
+  if (revista) meta.append(crear("p", "articulo-revista", revista));
+  if (fecha) meta.append(crear("p", "articulo-fecha", (ETIQUETAS_FECHA[fecha_origen] ?? "") + fecha));
   if (autores) meta.append(crear("p", "", abreviarAutores(autores)));
   return meta;
 }
@@ -945,8 +950,13 @@ function resaltarSeccion() {
     ? secciones.at(-1)
     : secciones.findLast(seccion => seccion.getBoundingClientRect().top <= linea) ?? secciones[0];
   for (const enlace of document.querySelectorAll(".navegacion a")) {
-    if (enlace.hash === "#" + actual.id) enlace.setAttribute("aria-current", "true");
-    else enlace.removeAttribute("aria-current");
+    if (enlace.hash !== "#" + actual.id) {
+      enlace.removeAttribute("aria-current");
+    } else if (!enlace.hasAttribute("aria-current")) {
+      enlace.setAttribute("aria-current", "true");
+      // En móviles estrechos los enlaces no caben: se desplaza la fila hasta el activo
+      enlace.parentElement.scrollLeft = enlace.offsetLeft - enlace.parentElement.clientWidth / 2;
+    }
   }
 }
 
@@ -978,6 +988,7 @@ function conectarFiltros() {
 function iniciar() {
   conectarFiltros();
   prepararBuscador();
+  prepararMapa();
   pestanas.forEach(pestana => {
     pestana.addEventListener("click", () => activarPestana(pestana));
     pestana.addEventListener("keydown", teclaEnPestana);

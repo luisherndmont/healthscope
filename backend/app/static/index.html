@@ -10,6 +10,7 @@
 
   <!-- app.js va antes que Plotly a propósito: así las tarjetas y los artículos no esperan
        a que se descargue la librería. Los gráficos sí la esperan (ver plotlyListo en app.js). -->
+  <script defer src="js/mapa.js"></script>
   <script defer src="js/app.js"></script>
   <!-- Plotly desde CDN (versión fija para que el gráfico no cambie sin avisar) -->
   <script defer id="script-plotly" src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
@@ -47,6 +48,7 @@
     <nav class="contenedor navegacion" aria-label="Secciones">
       <a href="#resumen">Resumen</a>
       <a href="#evolucion">Evolución</a>
+      <a href="#mapa">Mapa</a>
       <a href="#literatura">Literatura</a>
       <a href="#como-leer">Cómo leer</a>
       <a href="#fuentes">Fuentes</a>
@@ -170,6 +172,56 @@
           <div id="aviso-defunciones" role="alert" hidden></div>
           <div id="grafico-defunciones" class="grafico" role="img" aria-label="Gráfico de defunciones"></div>
         </article>
+      </div>
+    </section>
+
+    <!-- ============ Mapa (js/mapa.js) ============ -->
+    <section id="mapa" class="seccion" data-seccion aria-labelledby="titulo-mapa">
+      <h2 id="titulo-mapa">Mapa por comunidades</h2>
+
+      <div class="mapa-controles">
+        <fieldset class="campo">
+          <legend>Qué se colorea</legend>
+          <div class="segmentos">
+            <label><input type="radio" name="metrica" value="tasa_estandarizada" checked><span>Tasa estandarizada por edad</span></label>
+            <label><input type="radio" name="metrica" value="tasa_bruta"><span>Tasa bruta</span></label>
+            <label><input type="radio" name="metrica" value="defunciones"><span>Defunciones</span></label>
+          </div>
+        </fieldset>
+        <div class="campo campo-anios">
+          <label for="anio-mapa">Año del mapa: <output id="texto-anio-mapa" for="anio-mapa"></output></label>
+          <div id="deslizador-mapa" class="deslizador deslizador-simple"><input type="range" id="anio-mapa"></div>
+        </div>
+      </div>
+
+      <p id="mapa-cautela" class="mapa-cautela" role="status" hidden>Las defunciones absolutas dependen del tamaño de la población; para comparar comunidades usa las tasas.</p>
+      <div id="aviso-mapa" role="alert" hidden></div>
+
+      <!-- Los contenedores vacíos se ven como esqueletos hasta que mapa.js los rellena -->
+      <div id="mapa-cuerpo" class="mapa-cuerpo">
+        <article class="tarjeta">
+          <h3 id="mapa-titulo">Tasa estandarizada por edad</h3>
+          <p id="estado-mapa" class="estado" role="status"></p>
+          <div class="mapa-marco">
+            <div id="mapa-lienzo" class="mapa-lienzo"></div>
+            <div id="mapa-tooltip" class="mapa-tooltip" aria-hidden="true" hidden></div>
+          </div>
+          <div id="mapa-leyenda" class="mapa-leyenda"></div>
+        </article>
+
+        <article class="tarjeta">
+          <h3 id="titulo-ranking">Comunidades de mayor a menor</h3>
+          <p id="ranking-unidad" class="estado"></p>
+          <ol id="mapa-ranking" class="ranking" aria-labelledby="titulo-ranking"></ol>
+          <p id="ranking-nota" class="nota"></p>
+        </article>
+      </div>
+
+      <div class="mapa-notas">
+        <p>Cada comunidad se compara con las demás con la tasa estandarizada por edad, que elimina las diferencias de envejecimiento entre territorios. Una diferencia entre comunidades no implica por sí sola una diferencia en el riesgo: puede deberse a cómo se registran las causas de muerte.</p>
+        <p>La tasa estandarizada del mapa usa 14 tramos de edad, por lo que puede diferir ligeramente (hasta unos 5 %) de la del gráfico de evolución, que usa 21.</p>
+        <p>Canarias aparece desplazada junto a la península. Ceuta y Melilla se representan con un círculo porque son demasiado pequeñas para verse.</p>
+        <p id="mapa-atribucion" class="mapa-atribucion"></p>
       </div>
     </section>
 

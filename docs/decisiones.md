@@ -325,6 +325,7 @@ Decisiones de método y de diseño de HealthScope, con su motivo. Reglas de este
 - Los artículos antiguos o de revistas sin fecha electrónica siguen con la fecha del número, que puede ser parcial (`2026 Oct`) o texto libre. Por eso `Fecha` no siempre es una fecha completa y se guarda como texto.
 - `Posicion` puede tener huecos si se omite un capítulo de libro; no puede repetirse ni salir de 1..20 (lo comprueba `validar`).
 - El conjunto de 20 «recientes» lo sigue eligiendo PubMed (`sort=pub_date`); lo que cambia es la fecha que se muestra y cómo se ordena.
+- **Límite medido tras la carga completa (2026-12-22):** de 2.746 artículos, 2.264 (82 %) tienen fecha electrónica y 482 (18 %) solo la del número de la revista; **115 llevan un año posterior a 2026** (`2027 Jan`, `2027 Feb`…), porque `sort=pub_date` ordena por la fecha del número y esos artículos ya están en línea. Son artículos reales y recientes, así que no se excluyen ni se corrigen; la página debe indicar de qué fecha se trata (`fecha_origen`: «Publicado en línea» o «Número de la revista»). Filtrar por fecha en la búsqueda cambiaría qué artículos se eligen y se descartó para no ajustar la selección al resultado.
 - Como las dos tablas ya existían, `CREATE TABLE IF NOT EXISTS` no añade las columnas nuevas. Hay que borrar `articulos_causas` y `articulos` una vez y repetir la carga (ver README).
 
 **Alternativas descartadas.**
