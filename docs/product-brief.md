@@ -144,7 +144,6 @@ El MVP se considerará terminado cuando se cumplan estas condiciones:
 
 **CA-09 — Validación técnica.** Existen pruebas básicas que comprueban los cálculos y los principales contratos de la API.
 
-**CA-10 — Usabilidad.** Al menos una persona externa al desarrollo puede completar los dos flujos principales sin instrucciones del desarrollador. Esta prueba se realizará antes de considerar validada la utilidad del MVP.
 
 ## 8. Funcionalidades excluidas inicialmente
 

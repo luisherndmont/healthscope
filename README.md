@@ -2,6 +2,10 @@
 
 HealthScope es una aplicación web para explorar estadísticas oficiales de salud en España. El objetivo a medio plazo se describe en [docs/product-brief.md](docs/product-brief.md).
 
+![Series de mortalidad por enfermedad](docs/img/pagina.png)
+![Mapa de tasas por comunidades](docs/img/mapa.png)
+![Literatura PubMed sobre enfermedades](docs/img/literatura.png)
+
 ## Qué muestra hoy
 
 Una web con datos oficiales de mortalidad de España para las **105 causas individuales** de la lista reducida del INE (la enfermedad de Alzheimer, causa `051`, es la que se abre al entrar). Todo sale de tablas del INE y de PubMed, cargadas en SQLite y servidas por una API FastAPI:
