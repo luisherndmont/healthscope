@@ -3,250 +3,311 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>HealthScope · Alzheimer en España</title>
+  <meta name="color-scheme" content="light dark">
+  <title>HealthScope</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232a6fb0'/%3E%3Cpath d='M6 17h5l3-8 5 14 3-6h4' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/styles.css">
 
+  <!-- app.js va antes que Plotly a propósito: así las tarjetas y los artículos no esperan
+       a que se descargue la librería. Los gráficos sí la esperan (ver plotlyListo en app.js). -->
+  <script defer src="js/app.js"></script>
   <!-- Plotly desde CDN (versión fija para que el gráfico no cambie sin avisar) -->
-  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
-
-  <style>
-    body {
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      max-width: 960px;
-      margin: 0 auto;
-      padding: 24px 16px;
-      color: #222;
-      background: #fff;
-    }
-    h1 { font-size: 1.5rem; margin-bottom: 16px; }
-    h2 { font-size: 1.15rem; margin: 28px 0 4px; }
-    .controles { margin-bottom: 12px; }
-    .controles label { font-weight: 600; margin-right: 8px; }
-    .controles select { font-size: 1rem; padding: 4px 8px; }
-    .grafico { width: 100%; height: 440px; }
-
-    /* Mensaje de error de cada gráfico: oculto por defecto, se muestra si la API falla */
-    .error {
-      display: none;
-      padding: 12px 16px;
-      margin-bottom: 12px;
-      border: 1px solid #d33;
-      border-radius: 6px;
-      background: #fdecec;
-      color: #a11;
-    }
-    .estado { color: #666; font-size: 0.9rem; min-height: 1.2em; margin: 0; }
-    .nota { color: #555; font-size: 0.9rem; margin: 4px 0 0; }
-
-    footer {
-      margin-top: 24px;
-      padding-top: 12px;
-      border-top: 1px solid #ddd;
-      font-size: 0.9rem;
-      color: #555;
-    }
-  </style>
+  <script defer id="script-plotly" src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
 </head>
 <body>
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
 
-  <h1>Enfermedad de Alzheimer en España</h1>
+  <!-- Dibujos reutilizables: se colocan con <use href="#icono-..."> -->
+  <svg class="solo-lector" aria-hidden="true">
+    <symbol id="icono-abrir" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+    <symbol id="icono-flecha" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="icono-filtros" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></symbol>
+    <symbol id="icono-registro" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h4"/></symbol>
+    <symbol id="icono-balanza" viewBox="0 0 24 24"><path d="M12 4v16M8 20h8M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z"/></symbol>
+    <symbol id="icono-hueco" viewBox="0 0 24 24"><path d="M2 17h3.5M10.5 15l4-5.5M19 7h3"/><circle cx="8" cy="17" r="2.5"/><circle cx="16.5" cy="7.5" r="2.5"/></symbol>
+    <symbol id="icono-ruptura" viewBox="0 0 24 24"><path d="M3 18l5-2M16 8l5-2"/><path d="M12 3v18" stroke-dasharray="2.5 3"/></symbol>
+    <symbol id="icono-lista" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></symbol>
+    <symbol id="icono-libro" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14"/></symbol>
+    <symbol id="icono-aviso" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></symbol>
+    <!-- Pirámides de edad del esquema: cada barra es un tramo de edad, los mayores arriba -->
+    <symbol id="piramide-joven" viewBox="0 0 80 70"><rect x="30" y="2" width="20" height="10" rx="2"/><rect x="24" y="16" width="32" height="10" rx="2"/><rect x="17" y="30" width="46" height="10" rx="2"/><rect x="10" y="44" width="60" height="10" rx="2"/><rect x="4" y="58" width="72" height="10" rx="2"/></symbol>
+    <symbol id="piramide-mayor" viewBox="0 0 80 70"><rect x="12" y="2" width="56" height="10" rx="2"/><rect x="6" y="16" width="68" height="10" rx="2"/><rect x="10" y="30" width="60" height="10" rx="2"/><rect x="18" y="44" width="44" height="10" rx="2"/><rect x="23" y="58" width="34" height="10" rx="2"/></symbol>
+    <symbol id="piramide-fija" viewBox="0 0 80 70"><rect x="24" y="2" width="32" height="10" rx="2"/><rect x="15" y="16" width="50" height="10" rx="2"/><rect x="9" y="30" width="62" height="10" rx="2"/><rect x="9" y="44" width="62" height="10" rx="2"/><rect x="14" y="58" width="52" height="10" rx="2"/></symbol>
+  </svg>
 
-  <div class="controles">
-    <label for="selector-sexo">Sexo:</label>
-    <select id="selector-sexo">
-      <!-- Los valores coinciden exactamente con la columna Sexo de la base de datos -->
-      <option value="Total" selected>Total</option>
-      <option value="Hombres">Hombres</option>
-      <option value="Mujeres">Mujeres</option>
-    </select>
+  <!-- ============ Barra fija: navegación y filtros ============ -->
+  <header class="barra">
+    <div class="contenedor barra-marca">
+      <a class="marca" href="#resumen">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M6 17h5l3-8 5 14 3-6h4"/></svg>
+        HealthScope
+      </a>
+    </div>
+
+    <nav class="contenedor navegacion" aria-label="Secciones">
+      <a href="#resumen">Resumen</a>
+      <a href="#evolucion">Evolución</a>
+      <a href="#literatura">Literatura</a>
+      <a href="#como-leer">Cómo leer</a>
+      <a href="#fuentes">Fuentes</a>
+    </nav>
+
+    <form id="filtros" class="contenedor filtros" aria-label="Filtros">
+      <div class="campo campo-enfermedad">
+        <label for="buscador">Enfermedad</label>
+        <div class="combo">
+          <input id="buscador" type="text" role="combobox" autocomplete="off" spellcheck="false"
+                 placeholder="Busca por nombre" aria-expanded="false" aria-controls="lista-causas"
+                 aria-autocomplete="list" disabled>
+          <svg class="icono" aria-hidden="true"><use href="#icono-flecha"/></svg>
+          <div id="combo-panel" class="combo-panel" hidden>
+            <!-- app.js crea aquí un grupo por capítulo y una opción por causa -->
+            <div id="lista-causas" role="listbox" aria-label="Enfermedades"></div>
+            <p id="combo-vacio" class="combo-vacio" hidden>Ninguna enfermedad coincide con la búsqueda.</p>
+          </div>
+        </div>
+        <p id="combo-estado" class="solo-lector" role="status"></p>
+      </div>
+
+      <!-- En pantallas estrechas este botón muestra y oculta el resto de filtros -->
+      <button type="button" id="boton-filtros" class="boton boton-filtros" aria-expanded="false" aria-controls="mas-filtros">
+        <svg class="icono" aria-hidden="true"><use href="#icono-filtros"/></svg>Filtros
+      </button>
+
+      <div id="mas-filtros" class="mas-filtros">
+        <fieldset id="campo-sexo" class="campo">
+          <legend>Sexo</legend>
+          <div class="segmentos">
+            <!-- Los valores coinciden exactamente con la columna Sexo de la base de datos -->
+            <label><input type="radio" name="sexo" value="Total" checked><span>Total</span></label>
+            <label><input type="radio" name="sexo" value="Hombres"><span>Hombres</span></label>
+            <label><input type="radio" name="sexo" value="Mujeres"><span>Mujeres</span></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="campo campo-anios">
+          <legend>Años: <output id="texto-anios" for="desde hasta"></output></legend>
+          <div id="deslizador" class="deslizador">
+            <input type="range" id="desde" aria-label="Año inicial">
+            <input type="range" id="hasta" aria-label="Año final">
+          </div>
+        </fieldset>
+
+        <label class="interruptor">
+          <input type="checkbox" role="switch" id="comparar">
+          <span class="interruptor-pista" aria-hidden="true"></span>
+          Comparar hombres y mujeres
+        </label>
+      </div>
+    </form>
+  </header>
+
+  <!-- ============ Cabecera de la enfermedad ============ -->
+  <div id="resumen" class="portada" data-seccion>
+    <div class="contenedor">
+      <p class="portada-lema">Estadísticas oficiales de salud y evidencia científica</p>
+      <h1 id="nombre-causa"><span class="esqueleto"></span></h1>
+      <ul id="etiquetas-causa" class="portada-etiquetas" aria-label="Selección actual"></ul>
+    </div>
   </div>
 
-  <h2>Tasa de mortalidad</h2>
-  <div id="error-tasas" class="error" role="alert"></div>
-  <p id="estado-tasas" class="estado"></p>
-  <div id="grafico-tasas" class="grafico"></div>
-  <p id="nota-tasas" class="nota"></p>
+  <main id="contenido" class="contenedor">
 
-  <h2>Defunciones</h2>
-  <div id="error-defunciones" class="error" role="alert"></div>
-  <p id="estado-defunciones" class="estado"></p>
-  <div id="grafico-defunciones" class="grafico"></div>
+    <div class="aviso-causas"><div id="aviso-causas" role="alert" hidden></div></div>
 
-  <footer>
-    <p><strong>Fuentes:</strong> INE, tabla 7947 (defunciones) y tabla 56940 (población); población estándar
-      europea 2013 (Eurostat).</p>
-    <p><strong>Tasa bruta:</strong> defunciones por 100.000 habitantes; refleja también el envejecimiento de la
-      población. <strong>Tasa estandarizada:</strong> la misma tasa con una estructura de edad fija (ESP 2013),
-      pensada para comparar años y sexos. No mide el riesgo individual.</p>
-    <p><strong>Nota:</strong> en 1999 el INE cambió de la CIE-9 a la CIE-10 y entre 1998 y 1999 hay un salto
-      en la serie. No está verificado qué parte se debe al cambio de clasificación, así que no conviene leer la
-      serie como continua a través de ese año.</p>
-  </footer>
+    <!-- data-panel indica de qué petición sale cada tarjeta -->
+    <section class="resumen" aria-labelledby="titulo-resumen">
+      <h2 id="titulo-resumen" class="solo-lector">Resumen</h2>
 
-  <script>
-    // ------------------------------------------------------------------
-    // Utilidades comunes a los dos gráficos
-    // ------------------------------------------------------------------
-    const selectorSexo = document.getElementById("selector-sexo");
+      <article id="tarjeta-defunciones" class="tarjeta" data-panel="defunciones">
+        <h3>Defunciones</h3>
+        <div class="tarjeta-datos"><span class="esqueleto"></span><span class="esqueleto"></span></div>
+      </article>
+      <article id="tarjeta-tasa" class="tarjeta" data-panel="tasas">
+        <h3>Tasa estandarizada por edad</h3>
+        <div class="tarjeta-datos"><span class="esqueleto"></span><span class="esqueleto"></span></div>
+      </article>
+      <article id="tarjeta-variacion" class="tarjeta" data-panel="tasas">
+        <h3>Variación de la tasa estandarizada</h3>
+        <div class="tarjeta-datos"><span class="esqueleto"></span><span class="esqueleto"></span></div>
+      </article>
+      <article id="tarjeta-maximo" class="tarjeta" data-panel="defunciones">
+        <h3>Año con más defunciones</h3>
+        <div class="tarjeta-datos"><span class="esqueleto"></span><span class="esqueleto"></span></div>
+      </article>
+    </section>
 
-    // Formato español: coma decimal, punto de miles
-    const FORMATO = { separators: ",.", margin: { t: 40, r: 20, b: 60, l: 80 } };
-    const OPCIONES = { responsive: true, displaylogo: false };
+    <!-- ============ Gráficos ============ -->
+    <section id="evolucion" class="seccion" data-seccion aria-labelledby="titulo-evolucion">
+      <h2 id="titulo-evolucion">Evolución anual</h2>
 
-    // Marca vertical en 1999, redactada como observación y no como explicación
-    const MARCA_1999 = {
-      shapes: [{
-        type: "line", xref: "x", yref: "paper", x0: 1999, x1: 1999, y0: 0, y1: 1,
-        line: { color: "#888", width: 1, dash: "dot" }
-      }],
-      annotations: [{
-        xref: "x", yref: "paper", x: 1999, y: 1, xanchor: "left", yanchor: "top",
-        text: "1999: cambio CIE-9 → CIE-10<br>(posible ruptura de la serie)",
-        showarrow: false, font: { size: 11, color: "#666" }
-      }]
-    };
+      <div class="graficos">
+        <article class="tarjeta">
+          <div class="grafico-cabecera">
+            <div>
+              <h3>Tasa de mortalidad</h3>
+              <p id="estado-tasas" class="estado" role="status">Cargando datos…</p>
+            </div>
+            <!-- Solo al comparar: así cada gráfico tiene una línea por sexo -->
+            <fieldset id="campo-medida" class="segmentos" hidden>
+              <legend class="solo-lector">Tasa que se compara</legend>
+              <label><input type="radio" name="medida" value="tasa_estandarizada" checked><span>Estandarizada</span></label>
+              <label><input type="radio" name="medida" value="tasa_bruta"><span>Bruta</span></label>
+            </fieldset>
+          </div>
+          <div id="aviso-tasas" role="alert" hidden></div>
+          <div id="grafico-tasas" class="grafico" role="img" aria-label="Gráfico de tasas de mortalidad"></div>
+          <p id="nota-tasas" class="nota" hidden></p>
+        </article>
 
-    // Cada gráfico tiene su caja de error, su texto de estado y su contador de peticiones
-    function crearPanel(sufijo) {
-      return {
-        grafico: document.getElementById("grafico-" + sufijo),
-        caja: document.getElementById("error-" + sufijo),
-        estado: document.getElementById("estado-" + sufijo),
-        ultimaPeticion: 0   // si el usuario cambia el selector rápido, solo pintamos la última
-      };
-    }
+        <article class="tarjeta">
+          <div class="grafico-cabecera">
+            <div>
+              <h3>Defunciones</h3>
+              <p id="estado-defunciones" class="estado" role="status">Cargando datos…</p>
+            </div>
+          </div>
+          <div id="aviso-defunciones" role="alert" hidden></div>
+          <div id="grafico-defunciones" class="grafico" role="img" aria-label="Gráfico de defunciones"></div>
+        </article>
+      </div>
+    </section>
 
-    function mostrarError(panel, mensaje) {
-      panel.caja.textContent = mensaje;
-      panel.caja.style.display = "block";
-    }
+    <!-- ============ Literatura ============ -->
+    <section id="literatura" class="seccion" data-seccion aria-labelledby="titulo-literatura">
+      <h2 id="titulo-literatura">Literatura científica</h2>
 
-    function ocultarError(panel) {
-      panel.caja.textContent = "";
-      panel.caja.style.display = "none";
-    }
+      <div id="literatura-contenido">
+        <!-- data-origen es el valor que se envía a /literatura -->
+        <div class="pestanas" role="tablist" aria-labelledby="titulo-literatura">
+          <button type="button" role="tab" id="pestana-relevancia" data-origen="relevancia"
+                  aria-controls="panel-relevancia" aria-selected="true">Más relevantes</button>
+          <button type="button" role="tab" id="pestana-reciente" data-origen="reciente"
+                  aria-controls="panel-reciente" aria-selected="false" tabindex="-1">Más recientes</button>
+        </div>
 
-    // Pide datos a la API; fetch no lanza error con códigos 4xx/5xx, así que se comprueba a mano
-    async function pedir(ruta, sexo) {
-      const parametros = new URLSearchParams({ sexo: sexo });
-      const respuesta = await fetch(ruta + "?" + parametros.toString());
-      if (!respuesta.ok) {
-        throw new Error("La API respondió con el código " + respuesta.status);
-      }
-      return respuesta.json();
-    }
+        <div id="panel-relevancia" role="tabpanel" aria-labelledby="pestana-relevancia">
+          <p class="estado" role="status"></p>
+          <div role="alert" hidden></div>
+          <ul class="articulos"></ul>
+        </div>
+        <div id="panel-reciente" role="tabpanel" aria-labelledby="pestana-reciente" hidden>
+          <p class="estado" role="status"></p>
+          <div role="alert" hidden></div>
+          <ul class="articulos"></ul>
+        </div>
+      </div>
 
-    // Flujo común: pedir, gestionar errores y pintar. `dibujar` es específica de cada gráfico.
-    async function cargarPanel(panel, ruta, sexo, dibujar, textoVacio) {
-      const idPeticion = ++panel.ultimaPeticion;
-      ocultarError(panel);
-      panel.estado.textContent = "Cargando datos…";
+      <div id="literatura-vacia" class="tarjeta literatura-vacia" hidden>
+        <svg viewBox="0 0 160 110" aria-hidden="true">
+          <path class="hoja" d="M80 28C64 18 42 15 18 16v70c24-1 46 2 62 12 16-10 38-13 62-12V16c-24-1-46 2-62 12z"/>
+          <path d="M80 28v70M32 34c12 0 24 2 34 6M32 48c12 0 24 2 34 6M32 62c12 0 24 2 34 6M94 40c6-2.5 13-4 20-5"/>
+          <circle class="hoja" cx="112" cy="62" r="17"/>
+          <path d="m124 74 15 15"/>
+        </svg>
+        <p>Todavía no hay artículos cargados para esta enfermedad.</p>
+      </div>
+    </section>
 
-      try {
-        const respuesta = await pedir(ruta, sexo);
-        if (idPeticion !== panel.ultimaPeticion) return;   // llegó otra petición después
+    <!-- ============ Cómo leer ============ -->
+    <section id="como-leer" class="seccion" data-seccion aria-labelledby="titulo-como-leer">
+      <h2 id="titulo-como-leer">Cómo leer estos datos</h2>
 
-        if (!Array.isArray(respuesta.datos) || respuesta.datos.length === 0) {
-          Plotly.purge(panel.grafico);
-          mostrarError(panel, textoVacio + " (" + sexo + ").");
-          panel.estado.textContent = "";
-          return;
-        }
+      <div class="notas">
+        <article class="tarjeta">
+          <svg class="icono icono-nota" aria-hidden="true"><use href="#icono-registro"/></svg>
+          <h3>Mortalidad</h3>
+          <p>Los datos son de mortalidad: miden las defunciones atribuidas a la enfermedad, no cuántas personas la tienen ni cuántas la desarrollan cada año.</p>
+        </article>
 
-        dibujar(respuesta);
-        panel.estado.textContent = respuesta.datos.length + " años cargados.";
-      } catch (error) {
-        if (idPeticion !== panel.ultimaPeticion) return;
-        // Si Plotly no llegó a cargarse desde el CDN, no intentamos limpiar el gráfico
-        if (window.Plotly) Plotly.purge(panel.grafico);
-        mostrarError(panel, "No se pudieron cargar los datos: " + error.message);
-        panel.estado.textContent = "";
-        console.error(error);
-      }
-    }
+        <article class="tarjeta nota-tasas">
+          <div>
+            <svg class="icono icono-nota" aria-hidden="true"><use href="#icono-balanza"/></svg>
+            <h3>Tasas</h3>
+            <p>La tasa bruta refleja también el envejecimiento de la población. La tasa estandarizada por edad lo elimina usando una estructura de edad fija (población estándar europea 2013); sirve para comparar años, no mide el riesgo individual.</p>
+          </div>
+          <figure class="esquema">
+            <div class="esquema-mitad esquema-bruta">
+              <p class="esquema-titulo">Tasa bruta</p>
+              <svg viewBox="0 0 200 70" role="img" aria-label="Dos estructuras de edad distintas, una por cada año">
+                <use href="#piramide-joven" x="0" width="80" height="70"/>
+                <path d="M92 35h14M101 30l6 5-6 5"/>
+                <use href="#piramide-mayor" x="120" width="80" height="70"/>
+              </svg>
+              <p>La estructura de edad de cada año</p>
+            </div>
+            <div class="esquema-mitad esquema-estandarizada">
+              <p class="esquema-titulo">Tasa estandarizada</p>
+              <svg viewBox="0 0 200 70" role="img" aria-label="La misma estructura de edad en los dos años">
+                <use href="#piramide-fija" x="0" width="80" height="70"/>
+                <path d="M93 31h14M93 39h14"/>
+                <use href="#piramide-fija" x="120" width="80" height="70"/>
+              </svg>
+              <p>Una estructura de edad fija</p>
+            </div>
+            <figcaption>Esquema ilustrativo, sin datos reales. Cada barra es un tramo de edad.</figcaption>
+          </figure>
+        </article>
 
-    // ------------------------------------------------------------------
-    // Gráfico 1: tasas (/tasas)
-    // ------------------------------------------------------------------
-    const panelTasas = crearPanel("tasas");
-    const notaTasas = document.getElementById("nota-tasas");
+        <!-- Oculta hasta que la API da el umbral: el número no se escribe a mano -->
+        <article id="nota-umbral" class="tarjeta" hidden>
+          <svg class="icono icono-nota" aria-hidden="true"><use href="#icono-hueco"/></svg>
+          <h3>Pocas defunciones</h3>
+          <p></p>
+        </article>
 
-    function dibujarTasas(respuesta) {
-      const datos = respuesta.datos;
-      const anios = datos.map(f => f.anio);
-      // Marcador hueco en los años con pocas defunciones (tasa poco fiable)
-      const simbolos = datos.map(f => f.pocas_defunciones ? "circle-open" : "circle");
-      const avisos = datos.map(f => f.pocas_defunciones ? "<br>⚠ pocas defunciones (" + f.defunciones + ")" : "");
+        <article class="tarjeta">
+          <svg class="icono icono-nota" aria-hidden="true"><use href="#icono-ruptura"/></svg>
+          <h3>1999</h3>
+          <p>En 1999 el INE pasó de la CIE-9 a la CIE-10. La serie puede no ser comparable a través de ese año; aún no se ha verificado qué parte del salto se debe al cambio de clasificación.</p>
+        </article>
 
-      function serie(nombre, clave, color) {
-        return {
-          x: anios,
-          y: datos.map(f => f[clave]),
-          customdata: avisos,
-          type: "scatter",
-          mode: "lines+markers",
-          name: nombre,
-          line: { color: color, width: 2 },
-          marker: { size: 6, symbol: simbolos, line: { color: color, width: 1.5 } },
-          hovertemplate: "Año %{x}<br>" + nombre + ": %{y:,.2f}%{customdata}<extra></extra>"
-        };
-      }
+        <article class="tarjeta">
+          <svg class="icono icono-nota" aria-hidden="true"><use href="#icono-lista"/></svg>
+          <h3>Causas</h3>
+          <p>Cada enfermedad es una categoría de la lista reducida de causas de muerte del INE (105 causas, agrupadas en capítulos).</p>
+        </article>
 
-      const diseno = Object.assign({}, FORMATO, MARCA_1999, {
-        xaxis: { title: { text: "Año" } },
-        yaxis: { title: { text: "Defunciones por 100.000 habitantes" }, rangemode: "tozero" },
-        legend: { orientation: "h", y: -0.2 }
-      });
+        <article class="tarjeta nota-ancha">
+          <svg class="icono icono-nota" aria-hidden="true"><use href="#icono-libro"/></svg>
+          <h3>Literatura</h3>
+          <p>Los artículos proceden de PubMed y no son necesariamente los más relevantes ni de igual calidad. El resumen de un artículo no sustituye a su lectura completa.</p>
+        </article>
 
-      Plotly.react(panelTasas.grafico, [
-        serie("Tasa bruta", "tasa_bruta", "#2a6fb0"),
-        serie("Tasa estandarizada por edad", "tasa_estandarizada", "#d9822b")
-      ], diseno, OPCIONES);
+        <article class="tarjeta nota-aviso">
+          <svg class="icono icono-nota" aria-hidden="true"><use href="#icono-aviso"/></svg>
+          <h3>Aviso</h3>
+          <p>HealthScope no ofrece diagnósticos ni recomendaciones médicas.</p>
+        </article>
+      </div>
+    </section>
 
-      // El texto del umbral lo da la API, no está escrito a mano aquí
-      const hayAvisos = datos.some(f => f.pocas_defunciones);
-      notaTasas.textContent = hayAvisos
-        ? "Los marcadores huecos indican años con menos de " + respuesta.umbral_defunciones +
-          " defunciones: la tasa es poco fiable."
-        : "";
-    }
+    <!-- ============ Fuentes ============ -->
+    <section id="fuentes" class="seccion" data-seccion aria-labelledby="titulo-fuentes">
+      <h2 id="titulo-fuentes">Fuentes</h2>
 
-    // ------------------------------------------------------------------
-    // Gráfico 2: defunciones (/mortalidad)
-    // ------------------------------------------------------------------
-    const panelDefunciones = crearPanel("defunciones");
-
-    function dibujarDefunciones(respuesta) {
-      const serie = {
-        x: respuesta.datos.map(f => f.anio),
-        y: respuesta.datos.map(f => f.defunciones),
-        type: "scatter",
-        mode: "lines+markers",
-        name: respuesta.sexo,
-        line: { color: "#2a6fb0", width: 2 },
-        marker: { size: 5 },
-        hovertemplate: "Año %{x}<br>%{y:,} defunciones<extra></extra>"
-      };
-
-      const diseno = Object.assign({}, FORMATO, MARCA_1999, {
-        xaxis: { title: { text: "Año" } },
-        yaxis: { title: { text: "Número de defunciones" }, rangemode: "tozero" }
-      });
-
-      Plotly.react(panelDefunciones.grafico, [serie], diseno, OPCIONES);
-    }
-
-    // ------------------------------------------------------------------
-    // Carga: los dos gráficos son independientes (si uno falla, el otro se pinta)
-    // ------------------------------------------------------------------
-    function cargarTodo(sexo) {
-      cargarPanel(panelTasas, "/tasas", sexo, dibujarTasas,
-                  "La API no devolvió tasas para el sexo seleccionado");
-      cargarPanel(panelDefunciones, "/mortalidad", sexo, dibujarDefunciones,
-                  "La API no devolvió datos para el sexo seleccionado");
-    }
-
-    selectorSexo.addEventListener("change", () => cargarTodo(selectorSexo.value));
-    cargarTodo(selectorSexo.value);
-  </script>
+      <div class="fuentes">
+        <article class="tarjeta">
+          <h3>INE, tabla 7947</h3>
+          <p>Defunciones por causas (lista reducida), sexo y grupos de edad.</p>
+          <a href="https://www.ine.es/jaxiT3/Tabla.htm?t=7947" target="_blank" rel="noopener noreferrer">Abrir la tabla 7947<span class="solo-lector"> (se abre en una pestaña nueva)</span><svg class="icono" aria-hidden="true"><use href="#icono-abrir"/></svg></a>
+        </article>
+        <article class="tarjeta">
+          <h3>INE, tabla 56940</h3>
+          <p>Población residente por fecha, sexo y edad. Denominador de las tasas.</p>
+          <a href="https://www.ine.es/jaxiT3/Tabla.htm?t=56940" target="_blank" rel="noopener noreferrer">Abrir la tabla 56940<span class="solo-lector"> (se abre en una pestaña nueva)</span><svg class="icono" aria-hidden="true"><use href="#icono-abrir"/></svg></a>
+        </article>
+        <article class="tarjeta">
+          <h3>Eurostat</h3>
+          <p>Población estándar europea 2013, usada para estandarizar por edad.</p>
+        </article>
+        <article class="tarjeta">
+          <h3>PubMed (NCBI E-utilities)</h3>
+          <p>Artículos científicos.</p>
+          <a href="https://pubmed.ncbi.nlm.nih.gov/" target="_blank" rel="noopener noreferrer">Abrir PubMed<span class="solo-lector"> (se abre en una pestaña nueva)</span><svg class="icono" aria-hidden="true"><use href="#icono-abrir"/></svg></a>
+        </article>
+      </div>
+    </section>
+  </main>
 </body>
 </html>

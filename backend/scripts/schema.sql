@@ -14,8 +14,9 @@ CREATE TABLE IF NOT EXISTS articulos (
     PMID TEXT NOT NULL PRIMARY KEY,
     Titulo TEXT NOT NULL,
     Revista TEXT,
-    Fecha TEXT,        -- tal como la da PubMed (a veces solo año y mes)
-    Anio INTEGER,      -- para ordenar y filtrar
+    Fecha TEXT,        -- publicación electrónica (AAAA-MM-DD) si existe; si no, la del número de la revista tal como la da PubMed
+    Anio INTEGER,      -- año de esa fecha, para ordenar y filtrar
+    Fecha_origen TEXT CHECK (Fecha_origen IN ('electronica', 'revista')),   -- de cuál de las dos viene Fecha
     Autores TEXT,
     Tipo TEXT,
     MeSH TEXT,
@@ -26,6 +27,7 @@ CREATE TABLE IF NOT EXISTS articulos_causas (
     Causa_codigo TEXT NOT NULL REFERENCES causas (Causa_codigo),
     PMID TEXT NOT NULL REFERENCES articulos (PMID),
     Origen TEXT NOT NULL CHECK (Origen IN ('relevancia', 'reciente')),
+    Posicion INTEGER NOT NULL CHECK (Posicion >= 1),   -- lugar en la lista de PubMed (1 = el primero)
     Consulta TEXT NOT NULL,
     Fecha_carga TEXT NOT NULL,
     PRIMARY KEY (Causa_codigo, PMID, Origen)
@@ -113,3 +115,23 @@ INNER JOIN tasas_edad AS t ON
     pe.Edad = t.Edad
 GROUP BY t.Causa_codigo, t.Sexo, t.Periodo
 HAVING SUM(pe.Peso) = 100000;
+
+
+-- Población por comunidad (tabla 56940) para las tasas del mapa. Mismo método que `poblacion`
+-- (media de enero t, julio t y enero t+1), pero con 14 tramos de edad + 'Todas las edades':
+-- las comunidades solo tienen edades simples de 85+ desde 2002, así que 85-89, 90-94 y 95+
+-- se unen en '85 y más años' (decisión 23). Territorio escrito como en la tabla 10803.
+CREATE TABLE IF NOT EXISTS poblacion_territorios (
+    Territorio TEXT NOT NULL,
+    Sexo TEXT NOT NULL,
+    Edad TEXT NOT NULL,
+    Periodo INTEGER NOT NULL,
+    Media REAL,          -- NULL en el último año (no existe el enero siguiente)
+    PRIMARY KEY (Territorio, Sexo, Edad, Periodo)
+) WITHOUT ROWID;
+
+-- Población estándar ESP 2013 agrupada en esos 14 tramos (suma 100.000).
+CREATE TABLE IF NOT EXISTS poblacion_estandar_territorios (
+    Edad TEXT NOT NULL PRIMARY KEY,
+    Peso INTEGER NOT NULL
+);

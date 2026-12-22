@@ -29,6 +29,9 @@ Decisiones de método y de diseño de HealthScope, con su motivo. Reglas de este
 | 18 | Qué se comprueba en el script y qué en el notebook | Vigente |
 | 19 | Artículos de PubMed: MeSH, 20 + 20 y copia en SQLite | Vigente |
 | 20 | Varias tablas en una transacción, sin `to_sql` | Vigente |
+| 21 | Fecha de publicación electrónica y posición en la lista de PubMed | Vigente |
+| 22 | Artículos de PubMed para todas las causas: un CSV de consultas MeSH | Vigente |
+| 23 | Mapa por comunidades: 14 tramos de edad y geometría de Eurostat | Vigente |
 
 ---
 
@@ -166,6 +169,8 @@ Decisiones de método y de diseño de HealthScope, con su motivo. Reglas de este
 
 **Pendiente.** `/mortalidad` sigue aceptando texto libre y devuelve `datos: []` si la combinación no existe.
 
+**Actualización (2026-12-22).** `causa` en `/tasas` ya no es un `Literal` de un solo valor: se comprueba contra la tabla `causas` (las 105 causas) y una causa desconocida devuelve 404. `sexo` sigue con `Literal`. Las vistas de tasas ya valían para todas las causas; lo que limitaba era la validación.
+
 ## 13. Umbral de aviso por pocas defunciones: 20
 
 *Registrada el 2026-11-24.*
@@ -211,7 +216,7 @@ Decisiones de método y de diseño de HealthScope, con su motivo. Reglas de este
 
 **Consecuencias.**
 
-- La estandarización territorial usará 16 tramos: los pesos ESP 2013 se suman por tramo (las fronteras encajan, ver auditoría) y la población de la 56940 se agrupa con los mismos cortes.
+- La estandarización territorial ~~usará 16 tramos~~ usa 14 tramos (decisión 23): los pesos ESP 2013 se suman por tramo (las fronteras encajan, ver auditoría) y la población de la 56940 se agrupa con los mismos cortes.
 - Las series nacionales de la 7947 siguen usando los 21 tramos. Para comparar ambas hay que agrupar la 7947.
 
 ## 16. Se cargan los 21 territorios, incluido `Extranjero`
@@ -271,7 +276,8 @@ Decisiones de método y de diseño de HealthScope, con su motivo. Reglas de este
 
 - Los datos son una foto del día de la carga: para actualizarlos hay que repetir el script, que sustituye los anteriores.
 - Los artículos muy nuevos o no indexados en MEDLINE no tienen MeSH y no aparecen.
-- `reciente` ordena por la fecha del número de la revista, que puede ser futura. El 2026-12-03 los 20 «recientes» de Alzheimer tenían fecha de 2027.
+- `reciente` ordena por la fecha del número de la revista, que puede ser futura. El 2026-12-03 los 20 «recientes» de Alzheimer tenían fecha de 2027. *(La fecha que se guarda y se muestra se corrigió en la decisión 21; el conjunto de 20 lo sigue eligiendo PubMed.)*
+- La consulta de cada causa vive ahora en `causas_mesh.csv` (decisión 22), no en el código.
 - `relevancia` no significa «artículos clásicos»: ese mismo día, 19 de los 20 eran de 2026 y el otro de 2027.
 - Un artículo puede llegar por las dos búsquedas: una fila en `articulos` y dos en `articulos_causas`.
 - Los capítulos de libro (`PubmedBookArticle`) se omiten con un aviso, porque tienen otra estructura y no tienen revista. En ese caso quedan menos de 20.
@@ -301,11 +307,95 @@ Decisiones de método y de diseño de HealthScope, con su motivo. Reglas de este
 
 **Alternativa descartada.** Dejar `to_sql` y cargar cada tabla por separado: simple, pero deja una ventana en la que los datos son incoherentes.
 
+
+## 21. Fecha de publicación electrónica y posición en la lista de PubMed
+
+*Registrada el 2026-12-22.*
+
+**Decisión.** `Procesado_pubmed.py` guarda como `Fecha` la **fecha de publicación electrónica** del artículo (`<ArticleDate DateType="Electronic">`, formato `AAAA-MM-DD`). Solo si no existe usa la del número de la revista (`<PubDate>`), tal como viene. La columna nueva `Fecha_origen` (`electronica` o `revista`) dice de cuál de las dos se trata, y `Anio` sale de esa misma fecha. En `articulos_causas` se añade `Posicion` (1 a 20): el lugar que ocupa el artículo en la lista que devuelve PubMed para esa búsqueda.
+
+**Motivo.**
+
+- Los números de revista pueden llevar una fecha futura. En el XML real de la fixture, un artículo con fecha de número `2027 Feb 10` se publicó online el `2026-10-18`. Mostrar 2027 en diciembre de 2026 confunde.
+- PubMed ya devuelve los PMIDs ordenados por relevancia, pero al guardarlos como conjunto se perdía ese orden. Con `Posicion`, «los más relevantes» pasa a significar «los primeros que PubMed pone», sin inventar un criterio propio.
+
+**Consecuencias.**
+
+- `/literatura` ordena `relevancia` por `Posicion`, y `reciente` por año descendente y, dentro del mismo año, por `Posicion`. Devuelve también `fecha_origen` y `posicion`.
+- Los artículos antiguos o de revistas sin fecha electrónica siguen con la fecha del número, que puede ser parcial (`2026 Oct`) o texto libre. Por eso `Fecha` no siempre es una fecha completa y se guarda como texto.
+- `Posicion` puede tener huecos si se omite un capítulo de libro; no puede repetirse ni salir de 1..20 (lo comprueba `validar`).
+- El conjunto de 20 «recientes» lo sigue eligiendo PubMed (`sort=pub_date`); lo que cambia es la fecha que se muestra y cómo se ordena.
+- Como las dos tablas ya existían, `CREATE TABLE IF NOT EXISTS` no añade las columnas nuevas. Hay que borrar `articulos_causas` y `articulos` una vez y repetir la carga (ver README).
+
+**Alternativas descartadas.**
+
+- Guardar las dos fechas en columnas separadas: más información, pero la página solo necesita una y `Fecha_origen` conserva la trazabilidad.
+- Usar la fecha de «entrada en PubMed» (`PubStatus="pubmed"` del historial): existe siempre, pero no es cuándo se publicó el artículo.
+
+
+## 22. Artículos de PubMed para todas las causas: un CSV de consultas MeSH
+
+*Registrada el 2026-12-22.*
+
+**Decisión.** La consulta de cada causa ya no está escrita en el código (`CONSULTAS`), sino en `backend/data/reference/causas_mesh.csv`, con una fila por cada una de las 105 causas: `Causa_codigo;Consulta;Nota`. `Procesado_pubmed.py` descarga 20 + 20 artículos (decisión 19) de cada causa que tenga consulta. Las que la tienen vacía (30 de 105) no tienen un término MeSH específico y la web indica que no hay artículos cargados. El modo `--comprobar` cuenta los resultados de cada consulta sin descargar ni escribir nada.
+
+**Motivo.**
+
+- Poner 105 consultas en un diccionario del código mezcla datos con lógica; en un CSV se revisan, se versionan y se corrigen sin tocar el script.
+- Muchas categorías del INE son residuales («Resto de enfermedades…», «Otras…») o mezclan temas, y no se corresponden con un descriptor MeSH. Inventar una consulta daría artículos que no tratan lo que dice la causa; es preferible no mostrar nada.
+- Una consulta sin resultados no detiene la carga: se avisa y se sigue, porque con 75 consultas un solo nombre mal escrito no debe bloquearlo todo. Lo que sí detiene la carga es que ninguna consulta devuelva artículos.
+
+**Consecuencias.**
+
+- Los nombres MeSH del CSV se escribieron sin poder consultar PubMed en ese momento. Antes de la primera carga completa hay que ejecutar `--comprobar` y revisar los recuentos: un 0 suele ser un nombre mal escrito, y un número de millones, una consulta demasiado amplia.
+- Las filas con la nota `aproximado` mapean una categoría del INE a un descriptor que cubre un tema parecido pero no idéntico (por ejemplo, `046` = demencias salvo Alzheimer). Los artículos de esas causas ilustran el tema, no definen la causa.
+- Los términos no se ajustan en función de los resultados que den: si una consulta es mala por su definición, se corrige o se deja vacía, no se afina hasta que «salgan buenos artículos».
+- La carga completa hace unas 150 peticiones de búsqueda y unas 20–25 de descarga; con la pausa de 0,4 s tarda unos minutos.
+- `/causas` marca `tiene_literatura` solo para las causas que tengan artículos cargados.
+
+**Alternativas descartadas.**
+
+- Buscar por el nombre de la causa en texto libre: incluye artículos que solo la mencionan (decisión 19).
+- Rellenar con un término MeSH aproximado todas las categorías residuales: cubriría las 105, pero muchas con artículos que no corresponden.
+
+## 23. Mapa por comunidades: 14 tramos de edad y geometría de Eurostat
+
+*Registrada el 2026-12-22.*
+
+**Decisión.** El mapa compara las 17 comunidades más Ceuta y Melilla con tasas, no con defunciones absolutas, mediante `GET /mapa?causa=&sexo=&anio=`. Para eso:
+
+1. **Población por comunidad** (`Procesado_poblacion_territorios.py`, tabla 56940): mismo denominador que a nivel nacional (decisión 6), pero con **14 tramos de edad + `Todas las edades`** en la tabla `poblacion_territorios`.
+2. **Estandarización** con la ESP 2013 agrupada en esos mismos 14 tramos (`poblacion_estandar_territorios`, suma 100.000). La consulta une en `/mapa` los tramos 85-89, 90-94 y 95+ de las defunciones (tabla 10803) en «85 y más años».
+3. **Geometría**: Eurostat/GISCO, NUTS 2021 nivel 2 (escala 1:3M) a través de Nuts2json, generada por `Generar_geometria.py` en `backend/app/static/data/comunidades.geojson`. En España, el nivel NUTS 2 coincide con las 17 comunidades más Ceuta y Melilla. Canarias se traslada junto a la península con un recuadro (solo cartográfico).
+
+**Motivo.**
+
+- Madrid siempre tendrá más defunciones que La Rioja por tener más población; solo las tasas permiten comparar territorios (brief, CA-04).
+- La decisión 15 preveía 16 tramos. La auditoría de la 56940 lo impide: **en las comunidades el INE solo publica edades simples de 85 años en adelante desde 2002**; de 1981 a 2001 están vacías y solo existe el agregado «85 y más años» (a nivel nacional sí están completas). Usar 16 tramos solo desde 2002 daría una serie con dos métodos; imputar las edades 85+ sería inventar datos. Con 14 tramos el método es el mismo en todos los años (1981–2024).
+- El mapa no puede ser por provincias: ni la 10803 ni la 56940 traen provincias.
+
+**Consecuencias.**
+
+- **La tasa estandarizada del mapa no coincide exactamente con la de `/tasas`**, que usa 21 tramos. Se ha medido a nivel nacional con los mismos datos: Alzheimer, entre −2,5 % y +1,1 % (2024: 21,84 frente a 22,07); enfermedades hipertensivas (054), entre −5,4 % y +3,2 %; suicidio (098), menos de 0,3 %. La diferencia crece en las causas muy concentradas en edades avanzadas. Sirve para ordenar comunidades, no para sustituir el valor nacional.
+- Para 2025 no hay media de población (falta enero de 2026): `/mapa` devuelve defunciones y tasas vacías (`null`).
+- Si en un territorio falta algún tramo, la tasa estandarizada es `null`; no se rellena con ceros. La bruta sí se puede calcular.
+- Ceuta y Melilla tienen pocas defunciones en casi todas las causas: la tasa es muy inestable y la API marca `pocas_defunciones` (umbral 20, decisión 13). En el mapa se dibujan con un círculo porque no se ven a esa escala.
+- La auditoría del script comprueba, con datos reales, que las comunidades suman el total nacional (diferencia máxima medida: 4 personas), que los tramos suman «Todas las edades» (16) y hombres + mujeres = total (1), y que desde 2002 las edades simples de 85+ suman el agregado (4).
+- **Licencia de la geometría.** Los límites administrativos son © EuroGeographics y se publican con la condición de citar la fuente («Límites administrativos: © EuroGeographics. Fuente: Comisión Europea – Eurostat/GISCO»); el uso comercial requiere contactar con EuroGeographics. La página muestra la atribución; es adecuado para un portfolio, no para un producto de pago. Las condiciones exactas deben revisarse en la web de GISCO antes de cualquier uso distinto.
+- Cada comunidad se compara con las demás con una sola tasa; una diferencia entre comunidades no implica una diferencia de riesgo, porque puede deberse a cómo se registran las causas de muerte (texto de la página).
+
+**Alternativas descartadas.**
+
+- **16 tramos solo desde 2002**: serie con dos métodos y sin mapa antes de 2002.
+- **Imputar las edades simples de 85+ antes de 2002** repartiendo el agregado: sería inventar datos.
+- **Mapa de casos absolutos**: engañoso; Madrid o Cataluña saldrían siempre en el extremo.
+- **Mapa de provincias**: no hay datos cargados de ese nivel.
+
 ---
 
 ## Preguntas abiertas
 
 - **Salto de 1999.** En 1999 el INE pasó de la CIE-9 a la CIE-10. Las defunciones por Alzheimer suben de 3.264 a 5.086 y la tasa estandarizada total pasa de 11,03 (1998) a 17,03 (1999). Además hay saltos en 1997–1998 en algunas series. No está verificado qué parte se debe al cambio de clasificación y qué parte a un cambio real. Hasta comprobarlo en la metodología del INE, la serie no debe leerse como continua a través de 1999.
-- **Tasas por comunidad.** Falta cargar la población por territorio (tabla 56940) y adaptar la estandarización a los 16 tramos de la 10803 (decisión 15).
-- **PubMed: fecha y «destacado».** La fecha que se guarda es la del número de la revista y puede ser futura (los 20 «recientes» tenían año 2027). Y la ordenación por relevancia trajo solo artículos de 2026–2027. Hay que decidir qué fecha mostrar (¿la de publicación electrónica?) y qué significa «destacado» (revisiones, metaanálisis, un rango de años).
+- **Tasas por comunidad.** Resuelto con la decisión 23 (14 tramos). Queda por comprobar a mano una comunidad y un año con la 801090 del INE (defunciones por comunidad, 2025), o con la tabla de tasas oficiales si el INE la publica por comunidad.
+- **PubMed: «destacado».** Con la decisión 21 el orden de relevancia es el de PubMed (`Posicion`), pero sigue sin haber un criterio propio de calidad (revisiones, metaanálisis, ensayos). Si hace falta, se puede filtrar por la columna `Tipo`.
 - **2025.** No tiene tasa (ver decisión 6). Cuando exista la población a 1 de enero de 2026, se podrá calcular.

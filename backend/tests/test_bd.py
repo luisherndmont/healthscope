@@ -27,7 +27,7 @@ def articulos(*pmids):
 
 def vinculos(*pmids, origen="relevancia"):
     return pd.DataFrame({"Causa_codigo": "051", "PMID": list(pmids), "Origen": origen,
-                         "Consulta": "q", "Fecha_carga": "2026-12-03"})
+                         "Posicion": range(1, len(pmids) + 1), "Consulta": "q", "Fecha_carga": "2026-12-03"})
 
 
 def contar(ruta, tabla):

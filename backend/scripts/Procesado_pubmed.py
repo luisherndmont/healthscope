@@ -1,6 +1,7 @@
 """Descarga de PubMed (API E-utilities de NCBI) los artículos de cada causa y los carga en SQLite.
 
-Entrada:  internet (ESearch y EFetch) y la tabla `causas` (la carga Procesado_territorios.py)
+Entrada:  internet (ESearch y EFetch), la tabla `causas` (la carga Procesado_territorios.py)
+          y backend/data/reference/causas_mesh.csv (la consulta MeSH de cada causa)
 Salida:   tablas `articulos` (un artículo por fila) y `articulos_causas` (a qué causa
           pertenece cada uno y por qué búsqueda llegó)
 Repetible: puede ejecutarse varias veces. PubMed se actualiza a diario, así que cada
@@ -9,13 +10,21 @@ Repetible: puede ejecutarse varias veces. PubMed se actualiza a diario, así que
 Orden de trabajo: primero se descarga y se comprueba TODO; solo después se toca la base de
 datos. Si la red falla, las tablas conservan sus datos anteriores.
 
+Uso:
+    python backend/scripts/Procesado_pubmed.py --comprobar   # solo cuenta resultados; no escribe nada
+    python backend/scripts/Procesado_pubmed.py               # descarga y carga
+
+Las causas con la consulta vacía en causas_mesh.csv no tienen un término MeSH específico
+(por ejemplo, «Resto de enfermedades…»): no se descarga nada para ellas y la web lo indica.
+
 Variables de entorno:
 - NCBI_EMAIL (obligatoria): NCBI pide un contacto. Nunca se escribe en el código.
 - NCBI_API_KEY (opcional): se envía solo si existe.
 
-Ver la decisión 19 de docs/decisiones.md.
+Ver las decisiones 19 y 21 de docs/decisiones.md.
 """
 
+import argparse
 import os
 import re
 import sqlite3
@@ -28,10 +37,8 @@ import pandas as pd
 
 import bd       # se usa bd.RUTA_BD (y no una copia) para que los tests puedan cambiarla
 
-# ---- Qué se busca. Para añadir una causa basta con añadir una línea ----
-CONSULTAS = {
-    "051": '"Alzheimer Disease"[MeSH Terms]',
-}
+# ---- Qué se busca: una consulta MeSH por causa, en un CSV versionado (no en el código) ----
+RUTA_CONSULTAS = bd.RAIZ / "backend" / "data" / "reference" / "causas_mesh.csv"
 ARTICULOS_POR_BUSQUEDA = 20
 ORDENES = {"relevancia": "relevance", "reciente": "pub_date"}   # Origen -> parámetro `sort`
 
@@ -45,7 +52,8 @@ ESPERA_INICIAL = 2      # segundos; se duplica en cada reintento: 2, 4, 8
 TAMANO_LOTE = 200       # máximo de PMIDs por petición a EFetch
 
 SEPARADOR = "; "        # une autores, tipos y MeSH (algunos MeSH llevan comas)
-COLUMNAS_ARTICULOS = ["PMID", "Titulo", "Revista", "Fecha", "Anio", "Autores", "Tipo", "MeSH", "Abstract"]
+COLUMNAS_ARTICULOS = ["PMID", "Titulo", "Revista", "Fecha", "Anio", "Fecha_origen",
+                      "Autores", "Tipo", "MeSH", "Abstract"]
 
 
 # ---------------------------------------------------------------------------
@@ -66,8 +74,24 @@ def leer_credenciales():
     return credenciales
 
 
-def comprobar_causas():
-    """Todos los códigos de CONSULTAS deben existir en la tabla `causas`."""
+def leer_consultas():
+    """Lee causas_mesh.csv y devuelve {código de causa: consulta} solo de las causas con consulta.
+
+    El CSV se lee sin comillas (quoting=3): las consultas llevan comillas dobles propias, que
+    es como PubMed entiende una frase exacta.
+    """
+    tabla = pd.read_csv(RUTA_CONSULTAS, sep=";", encoding="utf-8", dtype=str,
+                        keep_default_na=False, quoting=3)
+    assert list(tabla.columns) == ["Causa_codigo", "Consulta", "Nota"], "Columnas inesperadas en causas_mesh.csv"
+    assert tabla["Causa_codigo"].is_unique, "Hay códigos de causa repetidos en causas_mesh.csv"
+    consultas = {codigo: consulta.strip()
+                 for codigo, consulta in zip(tabla["Causa_codigo"], tabla["Consulta"]) if consulta.strip()}
+    assert consultas, "causas_mesh.csv no tiene ninguna consulta"
+    return consultas
+
+
+def comprobar_causas(consultas):
+    """Todos los códigos de `consultas` deben existir en la tabla `causas`."""
     assert bd.RUTA_BD.exists(), "No existe la base de datos: ejecuta antes Procesado_territorios.py"
     # mode=ro abre en solo lectura: esta función no puede modificar nada
     conexion = sqlite3.connect(f"{bd.RUTA_BD.as_uri()}?mode=ro", uri=True)
@@ -75,7 +99,7 @@ def comprobar_causas():
         existentes = {fila[0] for fila in conexion.execute("SELECT Causa_codigo FROM causas")}
     finally:
         conexion.close()
-    desconocidas = set(CONSULTAS) - existentes
+    desconocidas = set(consultas) - existentes
     assert not desconocidas, f"Códigos que no están en la tabla causas: {sorted(desconocidas)}"
 
 
@@ -125,8 +149,22 @@ def buscar_pmids(consulta, orden, credenciales):
     # ESearch puede responder 200 y traer el error dentro del JSON
     if "ERROR" in resultado or "idlist" not in resultado:
         raise RuntimeError(f"ESearch devolvió un error: {resultado.get('ERROR', 'respuesta sin idlist')}")
-    assert resultado["idlist"], f"La consulta no devuelve artículos, revisa el término MeSH: {consulta}"
     return resultado["idlist"]
+
+
+def contar_resultados(consulta, credenciales):
+    """ESearch con retmax=0: cuántos artículos tiene PubMed para la consulta, sin descargarlos."""
+    respuesta = pedir("esearch.fcgi", {
+        "db": "pubmed",
+        "term": consulta,
+        "retmode": "json",
+        "retmax": 0,
+        **credenciales,
+    })
+    resultado = respuesta.json().get("esearchresult", {})
+    if "ERROR" in resultado or "count" not in resultado:
+        raise RuntimeError(f"ESearch devolvió un error: {resultado.get('ERROR', 'respuesta sin count')}")
+    return int(resultado["count"])      # ESearch devuelve el recuento como texto
 
 
 def descargar_articulos(pmids, credenciales):
@@ -171,15 +209,29 @@ def unir(textos, separador=SEPARADOR):
 
 
 def extraer_fecha(articulo):
-    """Fecha de publicación del número de la revista, tal como viene, y su año.
+    """Fecha del artículo, su año y de qué fecha se trata: (fecha, año, origen).
 
-    <PubDate> puede traer Year, Month y Day, solo algunos, Season, o un único MedlineDate
-    con texto libre ('2003 Dec 29-2004 Jan 5'). Se unen las partes que haya.
+    Se prefiere la fecha de publicación electrónica (<ArticleDate DateType="Electronic">),
+    que es el día en que el artículo salió de verdad, en formato AAAA-MM-DD. Los números de
+    revista pueden llevar una fecha futura (un artículo de 2026 en un número de 2027).
+    Si no hay fecha electrónica (artículos antiguos, revistas solo en papel) se usa la del
+    número de la revista, <PubDate>, tal como viene: puede traer Year, Month y Day, solo
+    algunos, Season, o un único MedlineDate con texto libre ('2003 Dec 29-2004 Jan 5').
+    `origen` es 'electronica', 'revista' o None si no hay ninguna fecha.
     """
+    electronica = articulo.find("MedlineCitation/Article/ArticleDate[@DateType='Electronic']")
+    if electronica is not None:
+        anio, mes, dia = (texto(electronica.find(parte)) for parte in ("Year", "Month", "Day"))
+        if anio:
+            partes = [anio] + [p.zfill(2) for p in (mes, dia) if p]
+            return "-".join(partes), int(anio), "electronica"
+
     partes = articulo.findall("MedlineCitation/Article/Journal/JournalIssue/PubDate/*")
     fecha = unir([texto(parte) for parte in partes], " ")
     anio = re.search(r"\b\d{4}\b", fecha or "")     # el primer número de cuatro cifras
-    return fecha, int(anio.group()) if anio else None
+    if not anio:
+        return fecha, None, None
+    return fecha, int(anio.group()), "revista"
 
 
 def extraer_autores(articulo):
@@ -206,13 +258,14 @@ def extraer_abstract(articulo):
 def extraer_articulo(articulo):
     """Convierte un <PubmedArticle> en un diccionario con las columnas de `articulos`."""
     cita = articulo.find("MedlineCitation")
-    fecha, anio = extraer_fecha(articulo)
+    fecha, anio, fecha_origen = extraer_fecha(articulo)
     return {
         "PMID": texto(cita.find("PMID")),
         "Titulo": texto(cita.find("Article/ArticleTitle")),
         "Revista": texto(cita.find("Article/Journal/Title")),
         "Fecha": fecha,
         "Anio": anio,
+        "Fecha_origen": fecha_origen,
         "Autores": extraer_autores(articulo),
         "Tipo": unir([texto(t) for t in cita.findall("Article/PublicationTypeList/PublicationType")]),
         "MeSH": unir([texto(m) for m in cita.findall("MeshHeadingList/MeshHeading/DescriptorName")]),
@@ -236,15 +289,26 @@ def extraer_articulos(xml):
 # Preparar, comprobar y cargar
 # ---------------------------------------------------------------------------
 
-def descargar_todo(credenciales):
+def descargar_todo(credenciales, consultas):
     """Hace todas las peticiones y devuelve los DataFrames de `articulos` y `articulos_causas`."""
     hoy = date.today().isoformat()
     filas = []
-    for causa, consulta in CONSULTAS.items():
+    sin_resultados = []
+    for causa, consulta in consultas.items():
+        encontrados = 0
         for origen, orden in ORDENES.items():
-            for pmid in buscar_pmids(consulta, orden, credenciales):
+            # Posicion: el lugar que ocupa en la lista que devuelve PubMed (1 = el primero)
+            for posicion, pmid in enumerate(buscar_pmids(consulta, orden, credenciales), start=1):
+                encontrados += 1
                 filas.append({"Causa_codigo": causa, "PMID": pmid, "Origen": origen,
-                              "Consulta": consulta, "Fecha_carga": hoy})
+                              "Posicion": posicion, "Consulta": consulta, "Fecha_carga": hoy})
+        print(f"{causa}: {encontrados} artículos")
+        if not encontrados:
+            sin_resultados.append(causa)
+
+    if sin_resultados:
+        print(f"Aviso: consultas sin resultados (revisa causas_mesh.csv): {', '.join(sin_resultados)}")
+    assert filas, "Ninguna consulta ha devuelto artículos"
     relaciones = pd.DataFrame(filas)
 
     # Un PMID puede salir en varias búsquedas: se descarga una sola vez
@@ -271,12 +335,39 @@ def validar(articulos, relaciones):
     maximo = relaciones.groupby(["Causa_codigo", "Origen"]).size().max()
     assert maximo <= ARTICULOS_POR_BUSQUEDA, f"Hay {maximo} artículos en una misma causa y origen"
 
+    # Si un capítulo de libro se omite, quedan huecos en Posicion; lo que no puede haber es
+    # una posición repetida ni fuera de 1..20
+    assert relaciones["Posicion"].between(1, ARTICULOS_POR_BUSQUEDA).all(), \
+        f"Hay valores de Posicion fuera de 1..{ARTICULOS_POR_BUSQUEDA}"
+    assert not relaciones.duplicated(subset=["Causa_codigo", "Origen", "Posicion"]).any(), \
+        "Hay una Posicion repetida en la misma causa y origen"
 
-def main():
+
+def comprobar(credenciales, consultas):
+    """Modo --comprobar: muestra cuántos artículos tiene PubMed para cada consulta. No escribe nada.
+
+    Sirve para revisar causas_mesh.csv antes de descargar: un 0 suele ser un nombre MeSH mal
+    escrito, y un número enorme, una consulta demasiado amplia.
+    """
+    for causa, consulta in consultas.items():
+        print(f"{causa}: {contar_resultados(consulta, credenciales):>9,} resultados   {consulta}")
+
+
+def main(argumentos=()):
+    parser = argparse.ArgumentParser(description="Descarga artículos de PubMed y los carga en SQLite.")
+    parser.add_argument("--comprobar", action="store_true",
+                        help="solo cuenta los resultados de cada consulta; no descarga ni escribe")
+    opciones = parser.parse_args(argumentos)
+
     credenciales = leer_credenciales()
-    comprobar_causas()
+    consultas = leer_consultas()
+    comprobar_causas(consultas)
 
-    articulos, relaciones = descargar_todo(credenciales)
+    if opciones.comprobar:
+        comprobar(credenciales, consultas)
+        return
+
+    articulos, relaciones = descargar_todo(credenciales, consultas)
     validar(articulos, relaciones)
 
     # A partir de aquí ya no hay peticiones a internet
@@ -284,4 +375,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main(sys.argv[1:])

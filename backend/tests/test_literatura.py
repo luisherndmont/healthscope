@@ -17,17 +17,22 @@ def cliente(tmp_path, monkeypatch):
     con.executescript(SCHEMA.read_text(encoding="utf-8"))
     con.execute("INSERT INTO causas VALUES ('051', 'Enfermedad de Alzheimer', 'V', 'Trastornos mentales')")
     con.executemany(
-        "INSERT INTO articulos (PMID, Titulo, Revista, Fecha, Anio, Autores, Tipo, MeSH, Abstract) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO articulos (PMID, Titulo, Revista, Fecha, Anio, Fecha_origen, Autores, Tipo, MeSH, Abstract) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
-            ("1", "Antiguo", "Revista A", "2020 Jan", 2020, "Perez J", "Journal Article", "Alzheimer Disease", None),
-            ("2", "Nuevo", "Revista B", "2025 Mar", 2025, None, "Review", "Alzheimer Disease", "Resumen"),
-            ("3", "Solo reciente", "Revista C", "2024", 2024, "Gil A", "Journal Article", None, None),
+            ("1", "Antiguo", "Revista A", "2020 Jan", 2020, "revista", "Perez J", "Journal Article", "Alzheimer Disease", None),
+            ("2", "Nuevo", "Revista B", "2025-03-04", 2025, "electronica", None, "Review", "Alzheimer Disease", "Resumen"),
+            ("3", "Reciente 1", "Revista C", "2024-05-06", 2024, "electronica", "Gil A", "Journal Article", None, None),
+            ("4", "Reciente 2", "Revista D", "2026-01-02", 2026, "electronica", None, "Journal Article", None, None),
+            ("5", "Reciente 3", "Revista E", "2026-02-03", 2026, "electronica", None, "Journal Article", None, None),
         ],
     )
+    # Relevancia: el 1.º de PubMed es el más antiguo (para comprobar que no se ordena por año).
+    # Reciente: se ordena por año descendente y, a igual año, por la posición de PubMed.
     con.executemany(
-        "INSERT INTO articulos_causas VALUES (?, ?, ?, 'q', '2026-12-22')",
-        [("051", "1", "relevancia"), ("051", "2", "relevancia"), ("051", "3", "reciente")],
+        "INSERT INTO articulos_causas VALUES (?, ?, ?, ?, 'q', '2026-12-22')",
+        [("051", "1", "relevancia", 1), ("051", "2", "relevancia", 2),
+         ("051", "3", "reciente", 1), ("051", "4", "reciente", 2), ("051", "5", "reciente", 3)],
     )
     con.commit()
     con.close()
@@ -35,18 +40,25 @@ def cliente(tmp_path, monkeypatch):
     return TestClient(main.app)
 
 
-def test_literatura_por_defecto_ordena_por_anio_descendente(cliente):
+def test_literatura_por_defecto_respeta_el_orden_de_relevancia_de_pubmed(cliente):
     r = cliente.get("/literatura")
     assert r.status_code == 200
     cuerpo = r.json()
     assert cuerpo["origen"] == "relevancia"
     assert cuerpo["mensaje"] is None
-    assert [a["pmid"] for a in cuerpo["datos"]] == ["2", "1"]
+    assert [a["pmid"] for a in cuerpo["datos"]] == ["1", "2"]
+    assert [a["posicion"] for a in cuerpo["datos"]] == [1, 2]
 
 
-def test_literatura_filtra_por_origen(cliente):
+def test_literatura_reciente_ordena_por_anio_y_luego_por_posicion(cliente):
     datos = cliente.get("/literatura", params={"origen": "reciente"}).json()["datos"]
-    assert [a["pmid"] for a in datos] == ["3"]
+    assert [a["pmid"] for a in datos] == ["4", "5", "3"]
+
+
+def test_literatura_indica_de_que_fecha_se_trata(cliente):
+    datos = {a["pmid"]: a for a in cliente.get("/literatura").json()["datos"]}
+    assert (datos["1"]["fecha"], datos["1"]["fecha_origen"]) == ("2020 Jan", "revista")
+    assert (datos["2"]["fecha"], datos["2"]["fecha_origen"]) == ("2025-03-04", "electronica")
 
 
 def test_literatura_conserva_los_vacios_como_null(cliente):

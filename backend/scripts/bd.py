@@ -21,6 +21,8 @@ TABLAS_CARGABLES = {
     "historico_defunciones_por_comunidades",
     "poblacion",
     "poblacion_estandar",
+    "poblacion_estandar_territorios",
+    "poblacion_territorios",
 }
 
 

@@ -1,0 +1,106 @@
+Causa_codigo;Consulta;Nota
+00A;"COVID-19"[MeSH Terms];
+00B;;sin término MeSH específico
+00C;;sin término MeSH específico
+001;;sin término MeSH específico
+002;"Tuberculosis"[MeSH Terms];
+003;"Meningitis, Meningococcal"[MeSH Terms];
+004;"Sepsis"[MeSH Terms];
+005;"Hepatitis, Viral, Human"[MeSH Terms];
+006;"Acquired Immunodeficiency Syndrome"[MeSH Terms];
+007;"HIV Infections"[MeSH Terms];
+008;;sin término MeSH específico
+009;("Mouth Neoplasms"[MeSH Terms] OR "Pharyngeal Neoplasms"[MeSH Terms] OR "Lip Neoplasms"[MeSH Terms]);
+010;"Esophageal Neoplasms"[MeSH Terms];
+011;"Stomach Neoplasms"[MeSH Terms];
+012;"Colonic Neoplasms"[MeSH Terms];
+013;("Rectal Neoplasms"[MeSH Terms] OR "Anus Neoplasms"[MeSH Terms]);
+014;("Liver Neoplasms"[MeSH Terms] OR "Bile Duct Neoplasms"[MeSH Terms]);aproximado
+015;"Pancreatic Neoplasms"[MeSH Terms];
+016;;sin término MeSH específico
+017;"Laryngeal Neoplasms"[MeSH Terms];
+018;("Lung Neoplasms"[MeSH Terms] OR "Tracheal Neoplasms"[MeSH Terms]);
+019;;sin término MeSH específico
+020;"Bone Neoplasms"[MeSH Terms];
+021;"Melanoma"[MeSH Terms];
+022;;sin término MeSH específico
+023;"Breast Neoplasms"[MeSH Terms];
+024;"Uterine Cervical Neoplasms"[MeSH Terms];
+025;"Uterine Neoplasms"[MeSH Terms] NOT "Uterine Cervical Neoplasms"[MeSH Terms];aproximado
+026;"Ovarian Neoplasms"[MeSH Terms];
+027;;sin término MeSH específico
+028;"Prostatic Neoplasms"[MeSH Terms];
+029;;sin término MeSH específico
+030;"Kidney Neoplasms"[MeSH Terms];
+031;"Urinary Bladder Neoplasms"[MeSH Terms];
+032;;sin término MeSH específico
+033;"Brain Neoplasms"[MeSH Terms];
+034;;sin término MeSH específico
+035;;sin término MeSH específico
+036;("Lymphoma"[MeSH Terms] OR "Multiple Myeloma"[MeSH Terms]);aproximado
+037;"Leukemia"[MeSH Terms];
+038;"Carcinoma in Situ"[MeSH Terms];aproximado
+039;;sin término MeSH específico
+040;"Myelodysplastic Syndromes"[MeSH Terms];
+041;;sin término MeSH específico
+042;"Hematologic Diseases"[MeSH Terms];
+043;"Immunologic Deficiency Syndromes"[MeSH Terms];aproximado
+044;"Diabetes Mellitus"[MeSH Terms];
+045;;sin término MeSH específico
+046;"Dementia"[MeSH Terms] NOT "Alzheimer Disease"[MeSH Terms];aproximado
+047;"Alcohol-Related Disorders"[MeSH Terms];
+048;"Substance-Related Disorders"[MeSH Terms];
+049;;sin término MeSH específico
+050;"Meningitis"[MeSH Terms];
+051;"Alzheimer Disease"[MeSH Terms];
+052;;sin término MeSH específico
+053;"Rheumatic Heart Disease"[MeSH Terms];
+054;"Hypertension"[MeSH Terms];
+055;"Myocardial Infarction"[MeSH Terms];
+056;"Myocardial Ischemia"[MeSH Terms] NOT "Myocardial Infarction"[MeSH Terms];aproximado
+057;"Heart Failure"[MeSH Terms];
+058;;sin término MeSH específico
+059;"Cerebrovascular Disorders"[MeSH Terms];
+060;"Atherosclerosis"[MeSH Terms];
+061;;sin término MeSH específico
+062;"Influenza, Human"[MeSH Terms];
+063;"Pneumonia"[MeSH Terms];
+064;"Pulmonary Disease, Chronic Obstructive"[MeSH Terms];aproximado
+065;"Asthma"[MeSH Terms];
+066;"Respiratory Insufficiency"[MeSH Terms];
+067;;sin término MeSH específico
+068;"Peptic Ulcer"[MeSH Terms];
+069;"Inflammatory Bowel Diseases"[MeSH Terms];aproximado
+070;"Mesenteric Ischemia"[MeSH Terms];
+071;"Liver Cirrhosis"[MeSH Terms];
+072;;sin término MeSH específico
+073;"Skin Diseases"[MeSH Terms];
+074;("Arthritis, Rheumatoid"[MeSH Terms] OR "Osteoarthritis"[MeSH Terms]);
+075;"Osteoporosis"[MeSH Terms];
+076;;sin término MeSH específico
+077;"Kidney Diseases"[MeSH Terms];
+078;"Genital Diseases, Male"[MeSH Terms];
+079;("Genital Diseases, Female"[MeSH Terms] OR "Breast Diseases"[MeSH Terms]);aproximado
+080;;sin término MeSH específico
+081;"Pregnancy Complications"[MeSH Terms];
+082;"Infant, Newborn, Diseases"[MeSH Terms];
+083;"Nervous System Malformations"[MeSH Terms];
+084;"Cardiovascular Abnormalities"[MeSH Terms];
+085;;sin término MeSH específico
+086;"Heart Arrest"[MeSH Terms];aproximado
+087;;sin término MeSH específico
+088;"Sudden Infant Death"[MeSH Terms];
+089;;sin término MeSH específico
+090;"Accidents, Traffic"[MeSH Terms];
+091;;sin término MeSH específico
+092;"Accidental Falls"[MeSH Terms];
+093;"Drowning"[MeSH Terms];
+094;("Burns"[MeSH Terms] OR "Fires"[MeSH Terms]);aproximado
+095;"Drug Overdose"[MeSH Terms];aproximado
+096;"Poisoning"[MeSH Terms] NOT "Drug Overdose"[MeSH Terms];aproximado
+097;;sin término MeSH específico
+098;("Suicide"[MeSH Terms] OR "Self-Injurious Behavior"[MeSH Terms]);
+099;"Homicide"[MeSH Terms];
+100;;sin término MeSH específico
+101;"Iatrogenic Disease"[MeSH Terms];aproximado
+102;;sin término MeSH específico

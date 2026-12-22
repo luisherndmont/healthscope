@@ -9,29 +9,31 @@ Una demo con un caso piloto, la **enfermedad de Alzheimer** (causa `051` de la l
 - **Defunciones anuales, 1980–2024**, por sexo y grupo de edad (tabla 7947).
 - **Tasas de mortalidad, 1981–2024**, por 100.000 habitantes: la tasa bruta y la **tasa estandarizada por edad** (población estándar europea 2013), para Total, Hombres y Mujeres. El denominador sale de la población residente (tabla 56940).
 
-Además, la base de datos ya contiene las defunciones por **comunidad autónoma** de las 105 causas (tabla 10803, 1980–2024), todavía sin exponer en la API ni en la web. También puede guardar artículos de **PubMed** sobre cada causa (de momento, Alzheimer), que tampoco se exponen todavía.
+Además, la base de datos contiene las defunciones por **comunidad autónoma** de las 105 causas (tabla 10803, 1980–2024) y, con la población por comunidad, la API calcula sus tasas para un **mapa** (`/mapa`). También guarda artículos de **PubMed** sobre cada causa (de momento, Alzheimer), que la API ya ofrece en `/literatura`.
 
 La API tiene dos endpoints (`/mortalidad` y `/tasas`) y una página HTML provisional.
 
 **Lo que todavía no hace:**
 
 - La página provisional solo dibuja las defunciones; la gráfica de tasas está pendiente. Las tasas se consultan hoy por la API.
-- Los datos por comunidad están cargados, pero no se consultan desde la API, y faltan las tasas por comunidad (necesitan la población por territorio).
+- El mapa es por comunidades y ciudades autónomas, no por provincias (no hay datos provinciales cargados).
 - No hay tasas de 2025: falta la población a 1 de enero de 2026.
-- Los artículos de PubMed se guardan en la base, pero no se consultan desde la API ni la web.
+- Los artículos de PubMed se consultan desde la API (`/literatura`), pero la página todavía no los muestra.
 
 ## Estructura
 
 ```
 backend/
-  app/main.py              API FastAPI (/mortalidad, /tasas y página estática)
+  app/main.py              API FastAPI (/causas, /mortalidad, /tasas, /mapa, /literatura y página estática)
   app/static/              interfaz provisional (ver docs/decisiones.md, decisión 1)
   scripts/
     schema.sql             tablas y vistas de SQLite
     bd.py                  rutas y carga común en SQLite
     Procesado_causas.py        tabla 7947 -> defunciones de las 105 causas
     Procesado_territorios.py   tabla 10803 -> defunciones por comunidad y catálogo de causas
-    Procesado_población.py     tabla 56940 -> denominadores
+    Procesado_población.py     tabla 56940 -> denominadores nacionales
+    Procesado_poblacion_territorios.py  tabla 56940 -> denominadores por comunidad (mapa)
+    Generar_geometria.py       Eurostat/GISCO (internet) -> app/static/data/comunidades.geojson
     Carga_tabla_referencia.py  población estándar ESP 2013
     Procesado_pubmed.py        PubMed (internet) -> artículos de cada causa
     analisis.sql           consultas de exploración
@@ -52,7 +54,7 @@ ESP 2013 (esp2013.csv)  -> Carga_tabla_referencia.py -> tabla poblacion_estandar
                                                                                                    --> API --> web
 
 INE 10803 (por comunidad) -> Procesado_territorios.py -> tablas causas y historico_defunciones_por_comunidades
-                              (aún sin usar en la API: faltan las tasas por comunidad)
+                              + INE 56940 -> Procesado_poblacion_territorios.py -> poblacion_territorios --> /mapa
 
 PubMed (E-utilities)      -> Procesado_pubmed.py -> tablas articulos y articulos_causas
                               (aún sin usar en la API; necesita la tabla causas)
@@ -92,12 +94,13 @@ El catálogo del resto de tablas (80185, 80189, 80190) está en [docs/healthscop
 
 ## 3. Cargar los datos en SQLite
 
-Ejecuta los cuatro scripts del INE y la población estándar, desde cualquier carpeta (las rutas se calculan a partir del propio fichero):
+Ejecuta los scripts del INE y la población estándar, desde cualquier carpeta (las rutas se calculan a partir del propio fichero):
 
 ```powershell
 python backend/scripts/Procesado_causas.py
 python backend/scripts/Procesado_territorios.py
 python backend/scripts/Procesado_población.py
+python backend/scripts/Procesado_poblacion_territorios.py
 python backend/scripts/Carga_tabla_referencia.py
 ```
 
@@ -113,7 +116,20 @@ $env:NCBI_EMAIL = "tu_email"        # solo dura mientras esté abierta esta term
 python backend/scripts/Procesado_pubmed.py
 ```
 
-No escribas estos valores en el código ni los subas al repositorio. Para añadir una causa, añade una línea al diccionario `CONSULTAS` del script.
+No escribas estos valores en el código ni los subas al repositorio. La consulta de cada causa está en `backend/data/reference/causas_mesh.csv` (decisión 22). Antes de cargar, comprueba cuántos artículos tiene PubMed para cada una (no descarga ni escribe nada):
+
+```powershell
+python backend/scripts/Procesado_pubmed.py --comprobar
+```
+
+Para cambiar o añadir una consulta, edita ese CSV; las filas con la consulta vacía son causas sin término MeSH específico.
+
+**Si ya habías cargado PubMed antes del 2026-12-22**, las dos tablas no tienen las columnas `Fecha_origen` y `Posicion`. Bórralas una vez y vuelve a ejecutar el script (necesita internet):
+
+```powershell
+python -c "import sqlite3; c = sqlite3.connect('backend/data/processed/healthscope.db'); c.executescript('DROP TABLE IF EXISTS articulos_causas; DROP TABLE IF EXISTS articulos;'); c.commit(); c.close()"
+python backend/scripts/Procesado_pubmed.py
+```
 
 Cada script crea (si no existe) `backend/data/processed/healthscope.db` con las tablas y vistas de [backend/scripts/schema.sql](backend/scripts/schema.sql), vacía **sus propias tablas** y las vuelve a llenar. Si alguna comprobación falla, se detiene con un `AssertionError` y la tabla conserva sus datos anteriores.
 
@@ -122,8 +138,9 @@ Cada script crea (si no existe) `backend/data/processed/healthscope.db` con las 
 | `Procesado_causas.py` | Separa código y nombre de la causa, descarta el total general (`001-102`) y los totales de capítulo (códigos con guion), asigna a cada causa su capítulo (`Grupo_codigo`, `Grupo_nombre`) y carga `historico_defunciones_por_causa`; también genera `causas.csv` | 356.400 filas de partida, sin vacíos, ninguna causa sin capítulo |
 | `Procesado_territorios.py` | Valida la tabla 10803 (estructura, cuadrícula completa, sin duplicados), asigna cada causa a su capítulo, comprueba que las 105 causas suman el total y cada capítulo su fila, y carga `causas` y `historico_defunciones_por_comunidades` (5.060.475 filas: 105 causas × 3 sexos × 17 edades × 21 territorios × 45 años) | Columnas, categorías, años desde 1980 sin huecos, sumas de causas y capítulos |
 | `Procesado_población.py` | Calcula el denominador (media de enero y julio de *t* y enero de *t*+1) y carga `poblacion` | Sin nulos, sumas por edad y por sexo, 22 tramos, margen de redondeo, NaN solo en 2025 |
+| `Procesado_poblacion_territorios.py` | Audita la 56940 (los tramos suman el total, hombres + mujeres = total, las comunidades suman el nacional, el agregado 85+ coincide con las edades simples desde 2002) y carga `poblacion_territorios` (14 tramos de edad + total, por comunidad) y `poblacion_estandar_territorios` (pesos ESP 2013 agrupados) (decisión 23) | Las cuatro sumas anteriores, 19 territorios, NaN solo en 2025 |
 | `Carga_tabla_referencia.py` | Carga `poblacion_estandar` | 21 grupos de edad y pesos que suman 100.000 |
-| `Procesado_pubmed.py` | Por cada causa, busca en PubMed 20 artículos por relevancia y 20 por fecha, y carga `articulos` y `articulos_causas` (decisión 19). Si falla la red, se detiene con un `RuntimeError` antes de tocar la base | La causa existe en `causas`, PMIDs únicos, sin artículos huérfanos, 20 como máximo por causa y origen, títulos no vacíos |
+| `Procesado_pubmed.py` | Por cada causa con consulta en `causas_mesh.csv`, busca en PubMed 20 artículos por relevancia y 20 por fecha, y carga `articulos` (con su fecha de publicación electrónica) y `articulos_causas` (con la posición en la lista de PubMed) (decisiones 19 y 21). Si falla la red, se detiene con un `RuntimeError` antes de tocar la base | La causa existe en `causas`, PMIDs únicos, sin artículos huérfanos, 20 como máximo por causa y origen, títulos no vacíos |
 
 **Es seguro repetir cualquier script**: no hace falta borrar el `.db`. Los scripts son independientes (salvo `Procesado_pubmed.py`, que necesita la tabla `causas`), pero las tasas nacionales necesitan que estén cargadas `historico_defunciones_por_causa`, `poblacion` y `poblacion_estandar`. La base completa ocupa unos 350 MB. En las consultas sobre `historico_defunciones_por_comunidades` hay que filtrar siempre `Territorio`, `Sexo` y `Edad`: `Nacional`, `Total` y `Todas las edades` son sumas de otras filas.
 
@@ -158,7 +175,7 @@ Ejemplo: <http://127.0.0.1:8000/tasas?sexo=Mujeres&desde=2000>
 
 | Parámetro | Por defecto | Valores |
 |---|---|---|
-| `causa` | `051` | Solo `051` |
+| `causa` | `051` | Cualquier código del catálogo (`/causas`); uno desconocido devuelve 404 |
 | `sexo` | `Total` | `Total`, `Hombres`, `Mujeres` |
 | `desde`, `hasta` | `1981`, `2024` | Años incluidos |
 
@@ -180,6 +197,32 @@ Respuesta:
 ```
 
 `pocas_defunciones` es `true` cuando ese año hubo menos de 20 defunciones y la tasa es poco fiable (decisión 13).
+
+### `GET /mapa` — tasas por comunidad autónoma en un año
+
+Ejemplo: <http://127.0.0.1:8000/mapa?causa=051&sexo=Total&anio=2024>
+
+| Parámetro | Por defecto | Valores |
+|---|---|---|
+| `causa` | `051` | Cualquier código del catálogo; uno desconocido devuelve 404 |
+| `sexo` | `Total` | `Total`, `Hombres`, `Mujeres` |
+| `anio` | `2024` | 1981 o posterior; un año sin datos devuelve `datos: []` y un `mensaje` |
+
+Respuesta: una fila por comunidad (17 más Ceuta y Melilla, ordenadas por código del INE; sin `Nacional` ni `Extranjero`):
+
+```json
+{
+  "causa": "051", "sexo": "Total", "anio": 2024,
+  "unidad": "defunciones por 100.000 habitantes",
+  "umbral_defunciones": 20, "mensaje": null,
+  "datos": [
+    {"codigo": "13", "territorio": "Madrid", "defunciones": 1500,
+     "tasa_bruta": 22.1, "tasa_estandarizada": 19.8, "pocas_defunciones": false}
+  ]
+}
+```
+
+La tasa estandarizada usa 14 tramos de edad, no 21, así que difiere ligeramente de la de `/tasas` (decisión 23). Los valores `null` significan «sin dato», nunca cero. El mapa se dibuja con `app/static/data/comunidades.geojson` (© EuroGeographics, Eurostat/GISCO; Canarias desplazada).
 
 ## 5. Ejecutar los tests
 
