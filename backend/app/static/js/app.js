@@ -6,13 +6,17 @@ const CAUSA_INICIAL = "051";
 const SEXOS = ["Total", "Hombres", "Mujeres"];
 const ANIO_MIN = 1981;
 const ANIO_MAX = 2024;
+// Rango inicial de los filtros: desde 2002. Con 1981 el Alzheimer sale con +26.062 % (la tasa
+// parte de 0,08) y cruza el salto de clasificación de 1999, y es lo primero que se ve.
+// El rango completo (1981–2024) sigue disponible en el deslizador. Ver docs/decisiones.md, nº 24.
+const ANIO_INICIAL = 2002;
 const ANIO_CIE10 = 1999;
 const TEXTO_CIE10 = "1999: cambio CIE-9 → CIE-10";
 
 const estado = {
   causa: CAUSA_INICIAL,
   sexo: "Total",
-  desde: ANIO_MIN,
+  desde: ANIO_INICIAL,
   hasta: ANIO_MAX,
   comparar: false,
   anioMapa: null,                 // null: el mapa sigue al último año del rango (ver mapa.js)
@@ -133,7 +137,7 @@ function leerEstadoDeURL() {
     const anio = Number.parseInt(parametros.get(clave), 10);
     return Number.isNaN(anio) ? inicial : Math.min(Math.max(anio, ANIO_MIN), ANIO_MAX);
   };
-  const [desde, hasta] = [leerAnio("desde", ANIO_MIN), leerAnio("hasta", ANIO_MAX)].sort((a, b) => a - b);
+  const [desde, hasta] = [leerAnio("desde", ANIO_INICIAL), leerAnio("hasta", ANIO_MAX)].sort((a, b) => a - b);
   const sexo = parametros.get("sexo");
   return {
     causa: parametros.get("causa") || CAUSA_INICIAL,

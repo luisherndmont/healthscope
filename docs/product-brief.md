@@ -218,19 +218,19 @@ Tras validar el MVP se estudiará:
 
 **Objetivo final:** construir una herramienta científica útil y un proyecto de portfolio que demuestre competencias reales de análisis de datos, ingeniería de datos, desarrollo de APIs e ingeniería de IA.
 
-## 13. Estado de implementación (1 de diciembre de 2026)
+## 13. Estado de implementación (22 de diciembre de 2026)
 
 | Criterio | Estado | Pendiente |
 |---|---|---|
-| CA-01 Datos oficiales | Parcial | Completar la nota de auditoría de la 7947 y reparar la de la 56940 |
-| CA-02 Exactitud estadística | Parcial | Comprobación manual independiente de la tasa estandarizada de 2024; verificar la comparabilidad CIE-9/CIE-10 (salto de 1999) |
-| CA-03 Visualización | Parcial | Gráfica de tasas en la web (hoy solo defunciones) |
-| CA-04 Interpretación | Parcial | Textos de interpretación y límites junto a la gráfica |
-| CA-05 PubMed | No iniciado | Búsqueda con E-utilities |
-| CA-06 Integración | No iniciado | Enfermedad compartida entre módulos |
-| CA-07 Gestión de errores | Parcial | `/tasas` devuelve 422 ante valores no válidos; falta `/mortalidad` y los errores en la interfaz |
-| CA-08 Reproducibilidad | Parcial | Scripts repetibles hechos; falta confirmar la ejecución completa desde cero siguiendo el README |
-| CA-09 Validación técnica | Parcial | 3 tests de API; faltan tests unitarios de los cálculos |
+| CA-01 Datos oficiales | Casi cumplido | Hay auditoría de las tres tablas del INE (`docs/auditorias/`) y fuentes en la página; confirmar que cada una indica la fecha de descarga |
+| CA-02 Exactitud estadística | Parcial | La tasa bruta y el denominador coinciden con el INE (`docs/auditorias/comprobacion_ine_2025.md`). Falta contrastar la **tasa estandarizada** con una fuente externa y verificar el salto de 1999 (CIE-9/CIE-10) |
+| CA-03 Visualización | Cumplido | Series con ejes, unidades, periodo y fuente; probado en Chrome. Sin probar en Firefox, Safari ni lector de pantalla |
+| CA-04 Interpretación | Cumplido | La página distingue mortalidad de incidencia y prevalencia, explica las tasas, el umbral de pocas defunciones, el salto de 1999 y la lectura del mapa. Revisar la redacción con una persona externa |
+| CA-05 PubMed | Parcial | Listados por enfermedad (20 relevantes y 20 recientes, 75 de 105 causas) con enlaces a PubMed por PMID real. No hay búsqueda libre |
+| CA-06 Integración | Cumplido | Una sola enfermedad seleccionada alimenta series, mapa y literatura, y se conserva en la URL |
+| CA-07 Gestión de errores | Parcial | La página muestra estados de carga, vacío y error (404, 503). Pendiente: `/mortalidad` con una causa desconocida devuelve 200 y lista vacía, mientras que `/tasas` y `/mapa` devuelven 404 |
+| CA-08 Reproducibilidad | Parcial | Scripts repetibles y README actualizado; falta confirmar la ejecución completa desde cero siguiendo el README |
+| CA-09 Validación técnica | Parcial | 79 tests: contratos de la API, cálculo de las tasas del mapa con datos inventados, scripts de carga y PubMed. La página (JavaScript) no tiene tests automáticos |
 | CA-10 Usabilidad | No iniciado | Prueba con una persona externa |
 
 ## 14. Historial de cambios
@@ -239,3 +239,4 @@ Tras validar el MVP se estudiará:
 |---|---|---|
 | 0.1 | 2026-11-09 | Definición inicial (piloto: Parkinson; indicador: tasa ajustada por edad) |
 | 0.2 | 2026-12-01 | Piloto: Alzheimer. Indicador concretado (tasa bruta y estandarizada por 100.000, ESP 2013). Fuentes y almacenamiento actualizados. Añadidos el estado de implementación y este historial |
+| 0.3 | 2026-12-22 | Estado de implementación actualizado: página con series, mapa por comunidades y literatura de 75 causas; tasas para las 105 causas; rango inicial 2002–2024 |

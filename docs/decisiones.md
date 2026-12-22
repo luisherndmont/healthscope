@@ -32,6 +32,7 @@ Decisiones de método y de diseño de HealthScope, con su motivo. Reglas de este
 | 21 | Fecha de publicación electrónica y posición en la lista de PubMed | Vigente |
 | 22 | Artículos de PubMed para todas las causas: un CSV de consultas MeSH | Vigente |
 | 23 | Mapa por comunidades: 14 tramos de edad y geometría de Eurostat | Vigente |
+| 24 | Rango inicial de los filtros: 2002–2024 | Vigente |
 
 ---
 
@@ -392,11 +393,34 @@ Decisiones de método y de diseño de HealthScope, con su motivo. Reglas de este
 - **Mapa de casos absolutos**: engañoso; Madrid o Cataluña saldrían siempre en el extremo.
 - **Mapa de provincias**: no hay datos cargados de ese nivel.
 
+## 24. Rango inicial de los filtros: 2002–2024
+
+*Registrada el 2026-12-22.*
+
+**Decisión.** Al abrir la página, el rango de años es **2002–2024**, no 1981–2024. El deslizador sigue permitiendo cualquier rango entre 1981 y 2024, y la URL conserva el que se elija (`desde` y `hasta`). El mapa sigue al último año del rango.
+
+**Motivo.**
+
+- Con 1981 como inicio, el Alzheimer muestra una variación de **+26.062,7 %** porque la tasa pasa de 0,083 a 21,84. Es correcta, pero es lo primero que ve quien abre la página y parece un error.
+- El rango 1981–2024 cruza el cambio de clasificación de 1999 (CIE-9 → CIE-10), cuya comparabilidad no está verificada (preguntas abiertas). Empezar en 2002 evita que la primera vista dependa de ese salto.
+- 2002 es también el primer año en el que las comunidades tienen edades simples de 85+ (decisión 23), pero no es ese el motivo de la decisión: el mapa funciona con todos los años.
+
+**Consecuencias.**
+
+- La tarjeta de variación y el aviso de 1999 solo aparecen si la persona amplía el rango.
+- No se ha cambiado la API ni los datos: `/tasas` y `/mapa` siguen devolviendo 1981–2024 si se piden.
+- Es una decisión de presentación. Elegir 2002 no oculta nada, pero hay que decirlo: los datos anteriores están a un movimiento del deslizador.
+
+**Alternativas descartadas.**
+
+- Mantener 1981 y mostrar la variación en puntos o ratios: cambia una cifra correcta por otra menos clara.
+- Empezar en 1999 o 2000: queda pegado al salto de clasificación.
+
 ---
 
 ## Preguntas abiertas
 
 - **Salto de 1999.** En 1999 el INE pasó de la CIE-9 a la CIE-10. Las defunciones por Alzheimer suben de 3.264 a 5.086 y la tasa estandarizada total pasa de 11,03 (1998) a 17,03 (1999). Además hay saltos en 1997–1998 en algunas series. No está verificado qué parte se debe al cambio de clasificación y qué parte a un cambio real. Hasta comprobarlo en la metodología del INE, la serie no debe leerse como continua a través de 1999.
-- **Tasas por comunidad.** Resuelto con la decisión 23 (14 tramos). Queda por comprobar a mano una comunidad y un año con la 801090 del INE (defunciones por comunidad, 2025), o con la tabla de tasas oficiales si el INE la publica por comunidad.
+- **Tasas por comunidad.** Resuelto con la decisión 23 (14 tramos). La tasa bruta y el denominador se han contrastado con el INE (ver `docs/auditorias/comprobacion_ine_2025.md`); la tasa estandarizada sigue sin contraste externo.
 - **PubMed: «destacado».** Con la decisión 21 el orden de relevancia es el de PubMed (`Posicion`), pero sigue sin haber un criterio propio de calidad (revisiones, metaanálisis, ensayos). Si hace falta, se puede filtrar por la columna `Tipo`.
 - **2025.** No tiene tasa (ver decisión 6). Cuando exista la población a 1 de enero de 2026, se podrá calcular.
