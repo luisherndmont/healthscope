@@ -113,4 +113,6 @@ WHERE Causa_codigo = '051' AND Territorio = 'Nacional'
 ORDER BY Periodo;
 
 --Consulta 9
-SELECT * FROM articulos
+SELECT ac.Origen, MIN(a.Anio), MAX(a.Anio), COUNT(*) 
+FROM articulos_causas AS ac JOIN articulos AS a USING (PMID)
+GROUP BY ac.Origen;

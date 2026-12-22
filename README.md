@@ -190,12 +190,13 @@ cd backend
 python -m pytest
 ```
 
-Hay 28 tests (los cinco de `test_comunidades.py` se omiten si la tabla territorial no está cargada):
+Hay 34 tests (los cinco de `test_comunidades.py` se omiten si la tabla territorial no está cargada):
 
 - `/mortalidad`: la serie por defecto tiene 45 años, termina en 2024 y ese año hubo 13.055 defunciones.
 - `/tasas`: 44 años (1981–2024); en 2024 hay 13.055 defunciones, tasa bruta 26,72 y estandarizada 21,84; `pocas_defunciones` es `false`.
 - `/tasas` con un sexo no válido devuelve 422.
 - `test_comunidades.py`: la cuadrícula está completa, el catálogo tiene 105 causas (el COVID cuelga de `001-008` y `051` es Alzheimer), no hay causas huérfanas, la serie nacional de Alzheimer coincide con la 7947 y `Nacional` es la suma de territorios (con `Extranjero`).
+- `test_bd.py` (6 tests): la carga es atómica (si falla la segunda tabla, la primera conserva sus datos), es repetible, guarda los vacíos como `NULL` y rechaza tablas y columnas no permitidas.
 - `test_pubmed.py` (20 tests): lectura del XML (abstract en partes o ausente, fechas parciales, sin autores), reintentos, PMID repetido entre búsquedas, carga completa y base intacta si falla la red.
 
 ## Limitaciones conocidas

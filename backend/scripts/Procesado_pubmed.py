@@ -280,8 +280,7 @@ def main():
     validar(articulos, relaciones)
 
     # A partir de aquí ya no hay peticiones a internet
-    bd.recargar_tabla(articulos, "articulos")
-    bd.recargar_tabla(relaciones, "articulos_causas")
+    bd.recargar_tablas({"articulos": articulos, "articulos_causas": relaciones})
 
 
 if __name__ == "__main__":

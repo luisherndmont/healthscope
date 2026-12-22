@@ -28,6 +28,7 @@ Decisiones de método y de diseño de HealthScope, con su motivo. Reglas de este
 | 17 | Catálogo de causas aparte y tabla sin `id` (`WITHOUT ROWID`) | Vigente |
 | 18 | Qué se comprueba en el script y qué en el notebook | Vigente |
 | 19 | Artículos de PubMed: MeSH, 20 + 20 y copia en SQLite | Vigente |
+| 20 | Varias tablas en una transacción, sin `to_sql` | Vigente |
 
 ---
 
@@ -275,7 +276,7 @@ Decisiones de método y de diseño de HealthScope, con su motivo. Reglas de este
 - Un artículo puede llegar por las dos búsquedas: una fila en `articulos` y dos en `articulos_causas`.
 - Los capítulos de libro (`PubmedBookArticle`) se omiten con un aviso, porque tienen otra estructura y no tienen revista. En ese caso quedan menos de 20.
 - De cada término MeSH se guarda el descriptor, no los calificadores (`/genetics`, `/therapy`).
-- Se descarga y comprueba todo antes de escribir. Después, cada tabla se carga en su propia transacción (decisión 11): si fallara la segunda, hay que repetir el script.
+- Se descarga y comprueba todo antes de escribir. Después, las dos tablas se cargan en una sola transacción (decisión 20): si falla la segunda, la primera conserva sus datos anteriores.
 
 **Alternativas descartadas.**
 
@@ -283,10 +284,28 @@ Decisiones de método y de diseño de HealthScope, con su motivo. Reglas de este
 - Buscar por texto libre (`alzheimer`): incluye artículos que solo mencionan la enfermedad.
 - Usar ESummary: EFetch ya devuelve todos los campos, y ESummary no trae el abstract.
 
+## 20. Varias tablas en una transacción, sin `to_sql`
+
+*Registrada el 2026-12-03.*
+
+**Decisión.** `bd.recargar_tablas({tabla: DataFrame, ...})` vacía y rellena varias tablas en **una sola transacción**: o se cargan todas o ninguna. Las filas se insertan con `executemany` (función `insertar`), no con `DataFrame.to_sql`. `recargar_tabla` (una tabla) se mantiene como atajo.
+
+**Motivo.** `articulos_causas` apunta a los PMIDs de `articulos`. Si se cargan en transacciones distintas y falla la segunda, quedan vínculos que apuntan a artículos que ya no existen. Se comprobó con una prueba que fuerza el fallo: con `to_sql` la primera tabla ya estaba confirmada. `to_sql` hace su propio `commit()` al terminar, y eso confirma también el `DELETE` anterior, aunque el código llame a `commit()` solo al final.
+
+**Consecuencias.**
+
+- `insertar` guarda los vacíos de pandas (NaN, NA) como `NULL` y comprueba que las columnas del DataFrame existen en la tabla.
+- La carga de la tabla de 5 millones de filas tarda unos 30 segundos en pruebas con datos sintéticos.
+- El mensaje «filas cargadas» se imprime después del `commit`.
+- `tests/test_bd.py` fuerza el fallo de la segunda tabla y comprueba que la primera conserva sus datos.
+
+**Alternativa descartada.** Dejar `to_sql` y cargar cada tabla por separado: simple, pero deja una ventana en la que los datos son incoherentes.
+
 ---
 
 ## Preguntas abiertas
 
 - **Salto de 1999.** En 1999 el INE pasó de la CIE-9 a la CIE-10. Las defunciones por Alzheimer suben de 3.264 a 5.086 y la tasa estandarizada total pasa de 11,03 (1998) a 17,03 (1999). Además hay saltos en 1997–1998 en algunas series. No está verificado qué parte se debe al cambio de clasificación y qué parte a un cambio real. Hasta comprobarlo en la metodología del INE, la serie no debe leerse como continua a través de 1999.
 - **Tasas por comunidad.** Falta cargar la población por territorio (tabla 56940) y adaptar la estandarización a los 16 tramos de la 10803 (decisión 15).
+- **PubMed: fecha y «destacado».** La fecha que se guarda es la del número de la revista y puede ser futura (los 20 «recientes» tenían año 2027). Y la ordenación por relevancia trajo solo artículos de 2026–2027. Hay que decidir qué fecha mostrar (¿la de publicación electrónica?) y qué significa «destacado» (revisiones, metaanálisis, un rango de años).
 - **2025.** No tiene tasa (ver decisión 6). Cuando exista la población a 1 de enero de 2026, se podrá calcular.
